@@ -121,3 +121,34 @@ export function wrapWords(text: string, width: number): string[] {
   if (row.trim() !== "") push();
   return rows.length === 0 ? [""] : rows;
 }
+
+/** One run of a wrapped row: its text, and whether it lies in the marked
+ * stretch of the text the row came from. */
+export interface RowPiece {
+  text: string;
+  marked: boolean;
+}
+
+/** Splits rows from `wrapWords(text, ...)` where the stretch of `text` from
+ * `start` to `end` begins and ends, so the pane can draw that stretch apart:
+ * a file header's file name, underlined and pressable. wrapWords drops only
+ * spaces, so each row's characters are found again in the text, in order.
+ *
+ * `markRows(["M src/a.ts", "+2 -1"], "M src/a.ts +2 -1", 6, 10)` is
+ * `[[{ text: "M src/", marked: false }, { text: "a.ts", marked: true }],
+ * [{ text: "+2 -1", marked: false }]]`. */
+export function markRows(rows: readonly string[], text: string, start: number, end: number): RowPiece[][] {
+  let at = 0;
+  return rows.map((row) => {
+    const pieces: RowPiece[] = [];
+    for (const ch of row) {
+      while (at < text.length && !text.startsWith(ch, at)) at++;
+      const marked = at >= start && at < end;
+      const last = pieces[pieces.length - 1];
+      if (last !== undefined && last.marked === marked) last.text += ch;
+      else pieces.push({ text: ch, marked });
+      at += ch.length;
+    }
+    return pieces;
+  });
+}

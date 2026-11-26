@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeRows, textWidth, wrapWords } from "./wrap.ts";
+import { codeRows, markRows, textWidth, wrapWords } from "./wrap.ts";
 
 // The cases below are the ones measured in a session: 71 body columns, a
 // hunk whose widest number has 3 digits leaves 65 cells for code.
@@ -36,4 +36,28 @@ test("header text breaks at spaces, a long word where it must", () => {
   assert.deepEqual(wrapWords("M src/payments/client.ts", 10), ["M", "src/paymen", "ts/client.", "ts"]);
   assert.deepEqual(wrapWords("aaaa bbbb cccc", 9), ["aaaa bbbb", "cccc"]);
   assert.deepEqual(wrapWords("", 10), [""]);
+});
+
+test("markRows finds the marked stretch again in the wrapped rows", () => {
+  const unmarked = (text: string) => ({ text, marked: false });
+  const marked = (text: string) => ({ text, marked: true });
+  const header = "M src/a.ts +2 -1";
+  assert.deepEqual(markRows(wrapWords(header, 10), header, 6, 10), [[unmarked("M src/"), marked("a.ts")], [unmarked("+2 -1")]]);
+  assert.deepEqual(markRows([header], header, 6, 10), [[unmarked("M src/"), marked("a.ts"), unmarked(" +2 -1")]]);
+  // A path longer than a row is cut inside it, the name too.
+  const long = "M src/payments/client.ts";
+  assert.deepEqual(markRows(wrapWords(long, 10), long, 15, 24), [
+    [unmarked("M")],
+    [unmarked("src/paymen")],
+    [unmarked("ts/"), marked("client.")],
+    [marked("ts")],
+  ]);
+  // The spaces wrapWords drops at a break are skipped, not matched.
+  const spaced = "A my notes.md  +1 -0";
+  assert.deepEqual(markRows(wrapWords(spaced, 6), spaced, 5, 13), [
+    [unmarked("A my")],
+    [marked("notes.")],
+    [marked("md"), unmarked("  +1")],
+    [unmarked("-0")],
+  ]);
 });

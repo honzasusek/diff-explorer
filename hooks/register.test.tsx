@@ -71,6 +71,7 @@ function gitAnswer(argv: readonly string[], patch = PATCH, status = ''): Answer 
   if (line.includes('diff --numstat -z -M base000 -- src/client.ts')) return ok('2\t1\tsrc/client.ts\0')
   if (line.includes('-U2147483647 base000 -- src/payments/client.ts')) return ok(WHOLE_CLIENT)
   if (line.includes('restore --source=HEAD') || line.includes('clean --force')) return ok('')
+  if (argv[0] === 'pbcopy') return ok('')
 
   return { exitCode: 1, stdout: '', stderr: `unexpected: ${line}` }
 }
@@ -95,7 +96,7 @@ test('/explore . opens the working tree and the pane shows its files', async ($,
   for (const surface of ['terminal'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: /working tree/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^M src\/client\.ts\s+\+2 −1$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Box', text: /^M src\/client\.ts\s+\+2 −1$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^@@ -40,3 \+40,4 @@/ })).toBeDefined()
     const code = await ui.find({ type: 'Code' })
     expect(code?.props).toMatchObject({ format: 'diff', path: 'src/client.ts', wrap: 'wrap' })
@@ -183,7 +184,7 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   on('ui.scroll', (_, e) => (engineMoves.push(e.by), {}))
   await openBig($, on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, scroll: { offset: 0, bodyRows: 20 } } })
-  expect(await ui.find({ type: 'Text', text: /^M big\.ts\s+\+1800 −0$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Box', text: /^M big\.ts\s+\+1800 −0$/ })).toBeDefined()
   expect((await ui.find({ type: 'Button', key: 'fold:big-ts' }))?.text).toBe('unfold')
   expect(await ui.findAll({ type: 'Code' })).toHaveLength(0)
 
@@ -207,7 +208,7 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   const scroll = (by: number, contentRows = 21) =>
     $.ui.scroll({ component: 'Pane', requestId: 'explore', offset: 0, by, bodyRows: 20, contentRows, origin: { kind: 'person' } })
   expect(await scroll(1)).toEqual({})
-  expect(await ui.find({ type: 'Text', text: /^M big\.ts/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Box', text: /^M big\.ts/ })).toBeUndefined()
   expect(await hunkHeader()).toBe(true)
   await scroll(1)
   expect(await hunkHeader()).toBe(false)
@@ -305,7 +306,7 @@ async function openSample(
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
   on('process.run', (_, e) => {
-    const line = e.argv.join(' ')
+    const line = e.argv.join(' ') + (e.init?.stdin === undefined ? '' : ` < ${e.init.stdin}`)
     repo.calls.push(line)
     repo.onCall?.(line)
     if (repo.fail !== undefined) return value({ exitCode: 128, stdout: '', stderr: repo.fail })
@@ -368,6 +369,42 @@ test('the pane adds a hunk, a file, and a gutter range on the second press', asy
   await ui.press({ key: 'hunk+:src-payments-client-ts:1' })
   expect(toasts[3]).toBe('client.ts:81-83 is already in the refs')
   await ui.unmount()
+})
+
+test('a press on the file name copies it: the surface copies on the terminal, pbcopy where it cannot', async ($, on) => {
+  // Beneath the mod the test stands for the engine's copy: the terminal
+  // takes the text, the desktop has no clipboard path, a third refuses.
+  const copies: string[] = []
+  on('ui.copy', (_, e) => {
+    copies.push(`${e.surface}: ${e.text}`)
+    if (e.surface === 'terminal') return { value: { isCopied: true } }
+
+    return { value: { isCopied: false, reason: e.surface === 'desktop' ? 'no-clipboard' : 'refused' } }
+  })
+  const toasts: string[] = []
+  const repo = sampleRepo()
+  await openSample($, on, { toasts, repo })
+
+  const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await terminal.find({ key: 'name:src-payments-client-ts:0' }))?.children).toMatchObject([{ props: { bold: true, underline: true } }])
+  await terminal.press({ key: 'name:src-payments-client-ts:0' })
+  expect(copies).toEqual(['terminal: client.ts'])
+  expect(toasts).toEqual(['Copied client.ts'])
+  await terminal.unmount()
+
+  const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await desktop.find({ key: 'name:src-payments-retry-ts' }))?.text).toBe('retry.ts')
+  await desktop.press({ key: 'name:src-payments-retry-ts' })
+  expect(copies[1]).toBe('desktop: retry.ts')
+  expect(repo.calls.at(-1)).toBe('pbcopy < retry.ts')
+  expect(toasts[1]).toBe('Copied retry.ts')
+  await desktop.unmount()
+
+  const mobile = await $.ui.mount({ ...PANE, surface: 'mobile' })
+  await mobile.press({ key: 'name:src-payments-retry-ts' })
+  expect(repo.calls.at(-1)).toBe('pbcopy < retry.ts')
+  expect(toasts[2]).toBe('Could not copy retry.ts: this mobile has no clipboard the mod can reach')
+  await mobile.unmount()
 })
 
 test('the desktop draws each hunk as one text block with its numbers, and picks lines in a mode', async ($, on) => {
@@ -638,7 +675,7 @@ test('an Edit in the checkout refreshes the diff: a dirty mark on the file, a st
   repo.status = ' M src/payments/client.ts\0'
   await $.tool.call({ tool: 'Edit', file_path: '/elsewhere/notes.md', old_string: 'a', new_string: 'b' })
   let pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await pane.find({ type: 'Text', text: /^M src\/payments\/client\.ts\s+\+3 −1$/ })).toBeDefined()
+  expect(await pane.find({ type: 'Box', text: /^M src\/payments\/client\.ts\s+\+3 −1$/ })).toBeDefined()
   await pane.unmount()
 
   // Claude changes line 41 of client.ts: the file is dirty and the ref's lines are gone.
@@ -651,7 +688,7 @@ test('an Edit in the checkout refreshes the diff: a dirty mark on the file, a st
   })
   expect(called.deny).toBeUndefined()
   pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await pane.find({ type: 'Text', text: /^M src\/payments\/client\.ts\s+\+3 −1 ●$/ })).toBeDefined()
+  expect(await pane.find({ type: 'Box', text: /^M src\/payments\/client\.ts\s+\+3 −1 ●$/ })).toBeDefined()
   await pane.unmount()
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect((await band.find({ key: 'ref:src/payments/client.ts:new:41-42' }))?.text).toBe('client.ts:41-42 (stale)')
@@ -673,7 +710,7 @@ test('a Bash command that deletes a file refreshes the diff: the file leaves the
   on('prompt.compose', () => ({ sections: ENGINE_SECTIONS }))
   await openSample($, on, { repo })
   let pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await pane.find({ type: 'Text', text: /^A src\/payments\/retry\.ts/ })).toBeDefined()
+  expect(await pane.find({ type: 'Box', text: /^A src\/payments\/retry\.ts/ })).toBeDefined()
   await pane.unmount()
 
   // Claude removes the file it added: git no longer lists it.
@@ -683,7 +720,7 @@ test('a Bash command that deletes a file refreshes the diff: the file leaves the
   expect(called.deny).toBeUndefined()
   expect(bash).toBe(1)
   pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await pane.find({ type: 'Text', text: /^A src\/payments\/retry\.ts/ })).toBeUndefined()
+  expect(await pane.find({ type: 'Box', text: /^A src\/payments\/retry\.ts/ })).toBeUndefined()
   expect(await pane.find({ type: 'Text', text: /^3 files · \+4 −5$/ })).toBeDefined()
   await pane.unmount()
   const section = (await $.prompt.compose(COMPOSE)).sections[1]?.text ?? ''
@@ -845,7 +882,7 @@ test('a patch the engine cuts at its cap is fetched per file; a file still cut s
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   expect(await run($, 'explore', '.')).toBe('Opened working tree: 1 file, +2 −1 against origin/HEAD.')
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /^M src\/client\.ts\s+\+2 −1 · too large to draw$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Box', text: /^M src\/client\.ts\s+\+2 −1 · too large to draw$/ })).toBeDefined()
   expect(await ui.findAll({ type: 'Code' })).toHaveLength(0)
   expect(await ui.find({ key: 'fold:src-client-ts' })).toBeUndefined()
   await ui.unmount()
@@ -871,8 +908,14 @@ test('a narrow pane wraps long lines: each gutter button is as tall as its line,
     expect(await ui.find({ type: 'Text', text: /^head000 →$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^origin\/HEAD$/ })).toBeDefined()
     expect(await ui.find({ key: 'view' })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^src\/payments\/client$/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^\.ts {2}\+3 −1$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Box', text: /^src\/payments\/client$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Box', text: /^\.ts {2}\+3 −1$/ })).toBeDefined()
+    // The file name is cut over two rows, so each half is a Button of its own.
+    const names = (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('name:src-payments-client-ts:'))
+    expect(names.map(name => [name.key, name.text])).toEqual([
+      ['name:src-payments-client-ts:1', 'client'],
+      ['name:src-payments-client-ts:2', '.ts'],
+    ])
     await ui.unmount()
   }
 })

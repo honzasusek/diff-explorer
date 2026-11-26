@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
 import type { DiffView, Review, ReviewFile, ReviewInfo } from '../types'
 import type { CodeRef, Diff, DiffFile, HunkRow, WorkspaceInfo } from '../core/types.ts'
@@ -22,7 +22,7 @@ import { renderBand } from './band.tsx'
 import type { BandActions } from './band.tsx'
 import { runAdd, runRef, runRefs, runRevert } from './commands.ts'
 import type { Outcome } from './commands.ts'
-import { plural, renderPane } from './pane.tsx'
+import { fileName, plural, renderPane } from './pane.tsx'
 import { renderRichPane } from './paneRich.tsx'
 import type { PaneActions } from './pane.tsx'
 import { engineRunner } from './runner.ts'
@@ -322,6 +322,32 @@ function paneActions($: EngineInterface): PaneActions {
     addHunk: (file: DiffFile, index: number) => void addCaptured($, captureHunk(file, index)).catch(log('+hunk')),
     addFile: (file: DiffFile) => void addWholeFile($, file).catch(log('+file')),
     pick: (key: string | null) => void update($, picking, () => key).catch(log('pick lines')),
+    copyName: (file: DiffFile, surface: RenderSurface) => void copyName($, file, surface).catch(log('copy name')),
+  }
+}
+
+/** Puts a file's name on the clipboard of the surface pressed on, and says
+ * so in a toast: `client.ts` for `src/payments/client.ts`. The engine copies
+ * only on the terminal so far, so where it could not, the name goes to the
+ * host's own clipboard tool (pbcopy on a Mac) instead: the desktop app runs
+ * on that host. */
+async function copyName($: EngineInterface, file: DiffFile, surface: RenderSurface): Promise<void> {
+  const name = fileName(file.path)
+  const copied = await $.ui.copy({ text: name, surface })
+  if (copied.isCopied || (copied.reason !== 'refused' && (await copiedOnHost($, name)))) {
+    $.ui.toast(`Copied ${name}`)
+    return
+  }
+  $.ui.toast(`Could not copy ${name}: this ${surface} has no clipboard the mod can reach`)
+}
+
+/** Whether pbcopy, the Mac's clipboard tool, took the text. Elsewhere it
+ * does not start, which is a no. */
+async function copiedOnHost($: EngineInterface, text: string): Promise<boolean> {
+  try {
+    return (await $.process.run(['pbcopy'], { stdin: text, timeoutMs: 5000 })).exitCode === 0
+  } catch {
+    return false
   }
 }
 

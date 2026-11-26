@@ -1,4 +1,4 @@
-import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
+import type { EngineInterface, RenderElement, RenderInput, RenderSurface } from 'claude-code'
 
 import type { DiffView, Review, ReviewFile } from '../types'
 import type { DiffFile, DiffLine, Hunk, HunkRow, Side } from '../core/types.ts'
@@ -9,7 +9,7 @@ import type { HunkSlot, RowMeasure } from '../core/diff/layout.ts'
 import { renderHunk, renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { sideDigits, sideNumber, sideSource, splitHunk } from '../core/diff/split.ts'
 import type { SplitBlock } from '../core/diff/split.ts'
-import { codeRows, wrapWords } from '../core/diff/wrap.ts'
+import { codeRows, markRows, wrapWords } from '../core/diff/wrap.ts'
 import { diffCache, paneWindow } from './state.ts'
 
 // The diff pane. Top to bottom: a head line with two switches, the
@@ -55,6 +55,9 @@ export interface PaneActions {
   toggleView(): void
   /** The desktop pane's pick mode: draw this hunk (`src-a-ts:2`) a line per row, or none. */
   pick(key: string | null): void
+  /** A press on the file name in a file's header: puts the name on the
+   * clipboard of the surface pressed on. */
+  copyName(file: DiffFile, surface: RenderSurface): void
 }
 
 /** Lines a hunk's slice may run on under the window to reach a line number
@@ -86,6 +89,20 @@ export function fileHeader(f: DiffFile): string {
   const note = f.truncated === true ? ' · too large to draw' : ''
 
   return `${BADGES[f.status]} ${f.path}${from}  ${counts(f)}${note}${f.dirty === true ? ' ●' : ''}`
+}
+
+/** The last part of a path: `fileName("src/payments/client.ts")` is `client.ts`. */
+export function fileName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1)
+}
+
+/** Where the file name sits in `fileHeader(f)`, which the pane underlines
+ * and makes pressable: for `M src/a.ts  +2 −1`, from 6 to 10. The header
+ * opens with the one-letter badge and a space, then the path. */
+export function fileNameAt(f: DiffFile): { start: number; end: number } {
+  const end = 2 + f.path.length
+
+  return { start: end - fileName(f.path).length, end }
 }
 
 /** The head's text: the target, then its head and base, as
@@ -309,16 +326,34 @@ export function renderPane(
       if (slot.top >= end) break
       const file = slot.file
       const isFolded = folded.has(file.id)
-      const headerRows = wrapWords(fileHeader(file), fileHeaderRoom(file, isFolded, columns)).slice(Math.max(0, offset - slot.top))
+      // The header's rows, each split around the file name, which is drawn
+      // underlined in a Button of its own (one per row a long path is cut
+      // over) that copies the name.
+      const header = fileHeader(file)
+      const name = fileNameAt(file)
+      const firstRow = Math.max(0, offset - slot.top)
+      const headerRows = markRows(wrapWords(header, fileHeaderRoom(file, isFolded, columns)), header, name.start, name.end).slice(firstRow)
       const parts = []
       if (headerRows.length > 0) {
         parts.push(
           <Box key={`fh:${file.id}`} flexDirection="row" gap={1}>
             <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-              {headerRows.map((row, i) => (
-                <Text key={`fh:${file.id}:${i}`} bold wrap="truncate-end">
-                  {row}
-                </Text>
+              {headerRows.map((pieces, i) => (
+                <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
+                  {pieces.map((piece, j) =>
+                    piece.marked ? (
+                      <Button key={`name:${file.id}:${firstRow + i}`} plain onPress={press => actions.copyName(file, press.surface)}>
+                        <Text bold underline>
+                          {piece.text}
+                        </Text>
+                      </Button>
+                    ) : (
+                      <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold>
+                        {piece.text}
+                      </Text>
+                    ),
+                  )}
+                </Box>
               ))}
             </Box>
             {file.hunks.length > 0 && (
