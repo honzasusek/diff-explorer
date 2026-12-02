@@ -123,6 +123,14 @@ export function fileHeader(f: DiffFile): string {
   return `${BADGES[f.status]} ${f.path}${from}  ${counts(f)}${note}${f.dirty === true ? ' ●' : ''}`
 }
 
+/** The colors of a file header, drawn as a band across the pane so each file
+ * stands out from the diff under it. The fill is the theme's text color and
+ * the words its inverse: black on white in a dark theme, white on black in a
+ * light one. The +file and fold buttons on it are `subtle`, the theme's faint
+ * gray, dark in a dark theme and light in a light one, so they show on either
+ * fill. */
+const BAND = { fill: 'text', words: 'inverseText', buttons: 'subtle' } as const
+
 /** Where the path sits in `fileHeader(f)`, which the pane underlines and
  * makes pressable: for `M src/a.ts  +2 −1`, from 2 to 10. The header opens
  * with the one-letter badge and a space, then the path. */
@@ -375,19 +383,19 @@ export function renderPane(
       const parts = []
       if (headerRows.length > 0) {
         parts.push(
-          <Box key={`fh:${file.id}`} flexDirection="row" gap={1}>
+          <Box key={`fh:${file.id}`} flexDirection="row" gap={1} backgroundColor={BAND.fill}>
             <Box flexDirection="column" flexGrow={1} flexShrink={1}>
               {headerRows.map((pieces, i) => (
                 <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
                   {pieces.map((piece, j) =>
                     piece.marked ? (
                       <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={() => actions.refPath(file)}>
-                        <Text bold underline>
+                        <Text bold underline color={BAND.words}>
                           {piece.text}
                         </Text>
                       </Button>
                     ) : (
-                      <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold>
+                      <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold color={BAND.words}>
                         {piece.text}
                       </Text>
                     ),
@@ -396,10 +404,14 @@ export function renderPane(
               ))}
             </Box>
             {file.hunks.length > 0 && (
-              <Button key={`file+:${file.id}`} plain dimColor label="+file" onPress={() => actions.addFile(file)} />
+              <Button key={`file+:${file.id}`} plain label="+file" onPress={() => actions.addFile(file)}>
+                <Text color={BAND.buttons}>+file</Text>
+              </Button>
             )}
             {file.hunks.length > 0 && (
-              <Button key={`fold:${file.id}`} plain dimColor label={foldLabel(isFolded)} onPress={() => actions.toggleFold(file.id)} />
+              <Button key={`fold:${file.id}`} plain label={foldLabel(isFolded)} onPress={() => actions.toggleFold(file.id)}>
+                <Text color={BAND.buttons}>{foldLabel(isFolded)}</Text>
+              </Button>
             )}
           </Box>,
         )
