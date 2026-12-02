@@ -14,13 +14,13 @@ import { explainError } from '../core/workspace/errors.ts'
 /** What putting a ref in the Basket came to. */
 export type Outcome = 'added' | 'present'
 
-export const NOTHING_OPEN = 'Nothing is open. Run /explore first.'
+export const NOTHING_OPEN = 'Nothing is open. Run /diff-explore first.'
 
 export function added(ref: CodeRef, outcome: Outcome): string {
   return outcome === 'added' ? `Added ${refLabel(ref)}.` : `${refLabel(ref)} is already in the refs.`
 }
 
-/** `/add`: the terminal selection, found in the Diff by its text. */
+/** `/diff-add`: the terminal selection, found in the Diff by its text. */
 export async function runAdd(
   $: EngineInterface,
   diff: Diff | null,
@@ -28,7 +28,7 @@ export async function runAdd(
 ): Promise<string> {
   if (diff === null) return NOTHING_OPEN
   const selected = await $.ui.selection()
-  if (selected === undefined || selected.text.trim() === '') return 'Select lines in the diff pane, then run /add.'
+  if (selected === undefined || selected.text.trim() === '') return 'Select lines in the diff pane, then run /diff-add.'
   const found = locateText(diff, selected.text)
   if (found.kind === 'ambiguous') {
     const places = found.candidates
@@ -36,7 +36,7 @@ export async function runAdd(
       .filter(r => r !== undefined)
       .map(refName)
 
-    return `The selection is in several places: ${places.join(', ')}. Add one with /ref path:from-to.`
+    return `The selection is in several places: ${places.join(', ')}. Add one with /diff-ref path:from-to.`
   }
   const ref = found.kind === 'located' ? captureRows(found.at.file, found.at.hunk, found.at.from, found.at.to) : undefined
   if (ref === undefined) return 'The selected text is not in the diff.'
@@ -44,9 +44,9 @@ export async function runAdd(
   return added(ref, await add(ref))
 }
 
-const REF_USAGE = 'Usage: /ref path:from-to [old]'
+const REF_USAGE = 'Usage: /diff-ref path:from-to [old]'
 
-/** `/ref path:from-to [old]`: a typed range, on the new Side unless `old` follows. */
+/** `/diff-ref path:from-to [old]`: a typed range, on the new Side unless `old` follows. */
 export async function runRef(args: string, diff: Diff | null, add: (ref: CodeRef) => Promise<Outcome>): Promise<string> {
   if (diff === null) return NOTHING_OPEN
   const [token = '', side, ...rest] = args.trim().split(/\s+/)
@@ -64,7 +64,7 @@ export interface RevertPorts {
   revert(path: string): Promise<void>
 }
 
-/** `/revert path`: restores a Dirty File to the committed version once the
+/** `/diff-revert path`: restores a Dirty File to the committed version once the
  * person has confirmed; the path is the one the pane shows. */
 export async function runRevert(
   args: string,
@@ -73,7 +73,7 @@ export async function runRevert(
 ): Promise<string> {
   if (files === null) return NOTHING_OPEN
   const path = args.trim()
-  if (path === '') return 'Usage: /revert <path>'
+  if (path === '') return 'Usage: /diff-revert <path>'
   const file = files.find(f => f.path === path)
   if (file === undefined) return `${path} is not in the diff.`
   if (!file.dirty) return `${path} has no uncommitted changes.`
@@ -87,9 +87,9 @@ export async function runRevert(
   return `Reverted ${path}.`
 }
 
-export const NO_REFS = 'No refs. Select lines in the diff pane and run /add, or /ref path:from-to.'
+export const NO_REFS = 'No refs. Select lines in the diff pane and run /diff-add, or /diff-ref path:from-to.'
 
-/** `/refs`: the Basket, one line per ref; `/refs clear` empties it. */
+/** `/diff-refs`: the Basket, one line per ref; `/diff-refs clear` empties it. */
 export async function runRefs(args: string, basket: CodeRef[], clear: () => Promise<void>): Promise<string> {
   const what = args.trim()
   if (what === 'clear') {
@@ -98,7 +98,7 @@ export async function runRefs(args: string, basket: CodeRef[], clear: () => Prom
 
     return 'Refs cleared.'
   }
-  if (what !== '') return 'Usage: /refs [clear]'
+  if (what !== '') return 'Usage: /diff-refs [clear]'
   if (basket.length === 0) return NO_REFS
   const rows = basket.map((ref, i) => `r${i + 1}  ${refName(ref)}  (${ref.lines.length} ${ref.lines.length === 1 ? 'line' : 'lines'})`)
 

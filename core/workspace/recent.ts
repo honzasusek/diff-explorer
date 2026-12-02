@@ -1,4 +1,4 @@
-// What /explore reopens with no argument: the last target opened in a
+// What /diff-explore reopens with no argument: the last target opened in a
 // repository, kept in the mod's store across sessions as one record keyed by
 // the repository's root directory. The record for a session is the one whose
 // root is the session's directory or holds it: with `{ "/work/pay": ... }`
@@ -27,7 +27,7 @@ function isTarget(value: unknown): value is Target {
 }
 
 /** The store's value read back: a record of well-formed entries, anything
- * else (unset, an older shape) as empty, so a bad store never breaks /explore. */
+ * else (unset, an older shape) as empty, so a bad store never breaks /diff-explore. */
 export function recentReviews(stored: unknown): RecentReviews {
   const out: RecentReviews = {};
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return out;

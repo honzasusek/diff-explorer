@@ -202,7 +202,7 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
     if ((await status()).length > 0) {
       throw new WorkspaceError(
         "DirtyCheckout",
-        `the working tree on ${current} has uncommitted changes; commit or stash them first, or run /explore . to review the working tree`,
+        `the working tree on ${current} has uncommitted changes; commit or stash them first, or run /diff-explore . to review the working tree`,
       );
     }
   }

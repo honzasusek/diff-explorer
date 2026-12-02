@@ -266,7 +266,7 @@ export function renderPane(
 
     return (
       <Box flexDirection="column">
-        <Text dimColor>Nothing open. Run /explore {'<pr number>'}.</Text>
+        <Text dimColor>Nothing open. Run /diff-explore {'<pr number>'}.</Text>
       </Box>
     )
   }

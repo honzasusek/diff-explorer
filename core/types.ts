@@ -81,7 +81,7 @@ export interface WorkspaceInfo {
 }
 
 /** A range of line numbers on one Side of one file, before capture: a typed
- * `#path:41-43`, or a `/ref` argument. */
+ * `#path:41-43`, or a `/diff-ref` argument. */
 export interface LineRange {
   file: string;
   side: Side;

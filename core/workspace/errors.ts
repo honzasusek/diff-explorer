@@ -29,7 +29,7 @@ export function hintFor(code: WorkspaceErrorCode): string | null {
     case "NotAGitRepo":
       return "Start Claude Code inside the repository.";
     case "NoGitHubRemote":
-      return "Add a GitHub remote, or review a branch or the working tree: /explore <branch>, /explore .";
+      return "Add a GitHub remote, or review a branch or the working tree: /diff-explore <branch>, /diff-explore .";
     case "GhNotInstalled":
       return "Install the GitHub CLI (https://cli.github.com) and run `gh auth login`.";
     case "TargetNotFound":

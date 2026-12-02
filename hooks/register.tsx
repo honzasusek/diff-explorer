@@ -59,7 +59,7 @@ const RECENT_KEY = 'recent'
 /** The store key of the pane's view: a habit of the person's, the same in every repository. */
 const VIEW_KEY = 'view'
 
-const EXPLORE_USAGE = 'Usage: /explore <number | url | owner/repo#n | branch | .> [base ref]'
+const EXPLORE_USAGE = 'Usage: /diff-explore <number | url | owner/repo#n | branch | .> [base ref]'
 
 const COMMITS_OFF = 'Commits are off for this review: the "auto-commit" switch in the diff pane turns them on.'
 
@@ -76,7 +76,7 @@ function remembered(current: Review): Remembered {
 }
 
 /** The record of the repository the session is in, or nothing: a store that
- * cannot be read must not keep /explore from opening. */
+ * cannot be read must not keep /diff-explore from opening. */
 async function lastReview($: EngineInterface): Promise<Remembered | undefined> {
   try {
     return recentFor(recentReviews(await $.store.get(RECENT_KEY)), await $.session.cwd())
@@ -457,26 +457,26 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await $.command.register({
-      name: 'explore',
+      name: 'diff-explore',
       description: 'Open a pull request or branch diff in a pane beside the chat',
       argumentHint: '<number | url | owner/repo#n | branch | .> [base ref]',
     })
     await $.command.register({
-      name: 'add',
+      name: 'diff-add',
       description: 'Add the lines selected in the diff pane to the refs for the next prompt',
     })
     await $.command.register({
-      name: 'ref',
+      name: 'diff-ref',
       description: 'Add a typed line range of the diff to the refs for the next prompt',
       argumentHint: 'path:from-to [old]',
     })
     await $.command.register({
-      name: 'refs',
+      name: 'diff-refs',
       description: 'List the refs waiting for the next prompt, or clear them',
       argumentHint: '[clear]',
     })
     await $.command.register({
-      name: 'revert',
+      name: 'diff-revert',
       description: 'Restore a file Claude edited to its committed version, after a confirmation',
       argumentHint: '<path>',
     })
@@ -499,7 +499,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('command.run', { command: 'explore' }, async ($, e) => {
+  on('command.run', { command: 'diff-explore' }, async ($, e) => {
     const [first = '', typedBase] = e.args.trim().split(/\s+/)
     let target = parseTarget(first)
     let baseRef = typedBase ?? null
@@ -534,19 +534,19 @@ export const register: Register = (on, options) => {
     return { text: await openCurrent($, opening, config) }
   })
 
-  on('command.run', { command: 'add' }, async $ => ({
+  on('command.run', { command: 'diff-add' }, async $ => ({
     text: await runAdd($, await openDiff($), ref => addRef($, ref)),
   }))
 
-  on('command.run', { command: 'ref' }, async ($, e) => ({
+  on('command.run', { command: 'diff-ref' }, async ($, e) => ({
     text: await runRef(e.args, await openDiff($), ref => addRef($, ref)),
   }))
 
-  on('command.run', { command: 'refs' }, async ($, e) => ({
+  on('command.run', { command: 'diff-refs' }, async ($, e) => ({
     text: await runRefs(e.args, await read($, basket), () => update($, basket, () => []).then(() => undefined)),
   }))
 
-  on('command.run', { command: 'revert' }, async ($, e) => {
+  on('command.run', { command: 'diff-revert' }, async ($, e) => {
     const current = await read($, review)
     const info = current?.info ?? null
 

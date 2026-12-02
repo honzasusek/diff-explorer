@@ -4,11 +4,11 @@ A Claude Code mod that opens a pull request's or a branch's diff in a pane besid
 
 ## What it does
 
-- `/explore 412` checks the pull request out in place, measures the diff from its base branch and opens the pane: a header per file with its counts, every hunk drawn as a diff with line numbers, large files folded. `/explore .` reviews your working tree, `/explore <branch>` a branch.
-- Pick lines three ways: drag across them in the pane and run `/add` (or press `[add selection]` in the band above the prompt); click a first and a last line number in the gutter; or type `#path:from-to` in the prompt, with typeahead after `#`. `+hunk` and `+file` take a whole hunk or file.
+- `/diff-explore 412` checks the pull request out in place, measures the diff from its base branch and opens the pane: a header per file with its counts, every hunk drawn as a diff with line numbers, large files folded. `/diff-explore .` reviews your working tree, `/diff-explore <branch>` a branch.
+- Pick lines three ways: drag across them in the pane and run `/diff-add` (or press `[add selection]` in the band above the prompt); click a first and a last line number in the gutter; or type `#path:from-to` in the prompt, with typeahead after `#`. `+hunk` and `+file` take a whole hunk or file.
 - Click a file's name, underlined in its header, to copy the name (`client.ts`). The terminal copies as `/copy` does; on the desktop the mod uses pbcopy, since the engine has no clipboard path there yet.
 - Each pick is a chip above the prompt. Send a prompt and the chips go with it as `code_ref` blocks, numbered and marked as in the pane, after a lead-in saying they are the lines the request is about. While a review is open, Claude's system prompt names it: the target, its files, the base commit to run `git diff` against.
-- When Claude edits a file of the checkout the pane refreshes: the file gets a dirty dot, and a chip whose lines changed reads `(stale)`. `/revert <path>` restores a file to its committed version after a confirmation.
+- When Claude edits a file of the checkout the pane refreshes: the file gets a dirty dot, and a chip whose lines changed reads `(stale)`. `/diff-revert <path>` restores a file to its committed version after a confirmation.
 - The pane's head row has an `auto-commit` switch. Off, a `git commit` Claude runs is refused with the reason. It starts off for a pull request, whose branch is someone else's, and on for your own tree or branch, and is remembered per repository. Pushing and opening pull requests are never allowed unasked, whatever the switch says.
 - Beside it, `side-by-side` draws each hunk with the old file on the left and the new on the right, every change level with what it replaced. The choice is remembered for every repository and session.
 
@@ -34,11 +34,11 @@ Requirements: git; the GitHub CLI `gh`, logged in, for pull requests; Claude Cod
 
 | Command | Does |
 |---|---|
-| `/explore <number \| url \| owner/repo#n \| branch \| .> [base ref]` | Open a pull request, a branch, or the working tree (`.`) against a base ref. With no argument, reopen the last target opened in this repository. |
-| `/add` | Add the lines selected in the pane to the refs for the next prompt. |
-| `/ref path:from-to [old]` | Add a typed range; `old` numbers it on the base side. |
-| `/refs` | List the refs waiting for the next prompt; `/refs clear` empties them. |
-| `/revert <path>` | Restore a file Claude edited to its committed version, after a confirmation. |
+| `/diff-explore <number \| url \| owner/repo#n \| branch \| .> [base ref]` | Open a pull request, a branch, or the working tree (`.`) against a base ref. With no argument, reopen the last target opened in this repository. |
+| `/diff-add` | Add the lines selected in the pane to the refs for the next prompt. |
+| `/diff-ref path:from-to [old]` | Add a typed range; `old` numbers it on the base side. |
+| `/diff-refs` | List the refs waiting for the next prompt; `/diff-refs clear` empties them. |
+| `/diff-revert <path>` | Restore a file Claude edited to its committed version, after a confirmation. |
 
 The pane scrolls with the wheel, or with the arrow keys and PageUp/PageDown once it has the keyboard (click it, or `ctrl+x tab`). In the terminal the head stays at the top while the diff scrolls under it, so the target, how many files are folded (`1/3 folded`) and both switches are always in view. Home and End jump to the diff's start and end. A chip press scrolls the pane to its lines; its `[x]` drops it.
 
@@ -48,7 +48,7 @@ In `/config`, under diff-explorer:
 
 | Option | Default | Does |
 |---|---|---|
-| Default base ref | empty | What `/explore .` and `/explore <branch>` measure from when no base ref is typed. Empty tries `origin/HEAD`, then `main`, then `master`. A pull request keeps its own base branch. |
+| Default base ref | empty | What `/diff-explore .` and `/diff-explore <branch>` measure from when no base ref is typed. Empty tries `origin/HEAD`, then `main`, then `master`. A pull request keeps its own base branch. |
 | Fold threshold | 1500 | Changed lines from which a file starts folded; 0 folds every file. |
 | Inline pane rows | 0 | Body rows the pane asks for while it sits above the prompt, in a terminal under 110 columns. 0 leaves it to the layout. The dock beside a wide transcript ignores it. |
 

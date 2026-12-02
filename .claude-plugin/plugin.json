@@ -11,7 +11,7 @@
     "baseRef": {
       "type": "string",
       "title": "Default base ref",
-      "description": "What /explore . and /explore <branch> measure the diff from when no base ref is typed after the target. Empty tries origin/HEAD, then main, then master. A pull request is measured from its own base branch.",
+      "description": "What /diff-explore . and /diff-explore <branch> measure the diff from when no base ref is typed after the target. Empty tries origin/HEAD, then main, then master. A pull request is measured from its own base branch.",
       "default": ""
     },
     "foldLines": {

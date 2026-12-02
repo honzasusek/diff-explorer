@@ -8,7 +8,7 @@
 // threshold falls back to the default.
 
 export interface Config {
-  /** The ref the working tree and a branch are measured from when /explore
+  /** The ref the working tree and a branch are measured from when /diff-explore
    * names none; null tries origin/HEAD, then main, then master. A pull
    * request is measured from its own base branch whatever this says. */
   baseRef: string | null;

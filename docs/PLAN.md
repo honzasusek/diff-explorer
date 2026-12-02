@@ -4,7 +4,7 @@ Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr](./adr), this pl
 
 ## 1. Goal and scope
 
-**v1 is a Claude Code mod**: a plugin whose hooks module adds a diff pane, a Code Ref Basket and a few slash commands to an ordinary Claude Code session. The reviewer starts Claude Code in the repository, runs `/explore 412`, reads the Diff in a pane docked beside the transcript, picks lines into Code Refs, and asks about them in the normal prompt. Claude answers in the transcript with its own tools, permissions, cost tracking and session resume. When Claude edits a file the pane refreshes and Dirty Files are marked; any Dirty File can be reverted.
+**v1 is a Claude Code mod**: a plugin whose hooks module adds a diff pane, a Code Ref Basket and a few slash commands to an ordinary Claude Code session. The reviewer starts Claude Code in the repository, runs `/diff-explore 412`, reads the Diff in a pane docked beside the transcript, picks lines into Code Refs, and asks about them in the normal prompt. Claude answers in the transcript with its own tools, permissions, cost tracking and session resume. When Claude edits a file the pane refreshes and Dirty Files are marked; any Dirty File can be reverted.
 
 **Everything the product knows lives in `core/`**, plain TypeScript with no dependency on the engine, Node or a UI, so the same code can back the parked terminal app or a web layer later (ADR-0004, appendix A).
 
@@ -14,14 +14,14 @@ Vocabulary: [GLOSSARY.md](../GLOSSARY.md). Decisions: [docs/adr](./adr), this pl
 
 ```
 $ cd ~/work/some-repo && claude
-> /explore 412
+> /diff-explore 412
 ```
 
 The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff against the merge-base, and opens the pane. The status line shows fetching, checking out, diffing. From 110 columns in a fullscreen terminal the pane docks beside the transcript; narrower, it sits above the prompt.
 
 ```
 ┌ claude ──────────────────────────────────┬ diff · PR #412 · 6 files ────────────────────┐
-│ > /explore 412                                │ ▸ src/payments/client.ts  M +61 −12  [+file] │
+│ > /diff-explore 412                      │ ▸ src/payments/client.ts  M +61 −12  [+file] │
 │ Checked out feature/retry (6 files,      │   @@ -40,7 +40,22 @@ charge()        [+hunk] │
 │ +184 −37 against main)                   │   40  40    const res = await fetch(url…     │
 │                                          │   41     -  if (!res.ok) throw new Error(    │
@@ -36,10 +36,10 @@ The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff 
 ```
 
 1. **Read.** The wheel scrolls the pane; `ctrl+x tab` or a click gives it the keyboard, then arrows, PageUp and PageDown scroll it. Each File Change has a header with status, counts and a fold toggle; files over a size threshold start folded. The transcript stays the normal Claude Code transcript.
-2. **Select.** Three ways, detailed in 4.5: drag across lines in the pane (ordinary terminal text selection) and press `[add selection]` or type `/add`; click a first and a last line number in the gutter; or type `#client.ts:41-43` in the prompt, with typeahead after `#`. `[+hunk]` and `[+file]` take a whole Hunk or File Change. Each Code Ref appears as a chip in the band above the prompt; `[x]` drops it; pressing a chip scrolls the pane to its lines.
+2. **Select.** Three ways, detailed in 4.5: drag across lines in the pane (ordinary terminal text selection) and press `[add selection]` or type `/diff-add`; click a first and a last line number in the gutter; or type `#client.ts:41-43` in the prompt, with typeahead after `#`. `[+hunk]` and `[+file]` take a whole Hunk or File Change. Each Code Ref appears as a chip in the band above the prompt; `[x]` drops it; pressing a chip scrolls the pane to its lines.
 3. **Ask.** Type in the normal prompt and press Enter. The mod appends the Basket as `code_ref` blocks to the message, so Claude sees the quoted lines with numbers and markers. The Basket empties after sending. The reply, tool calls, permission prompts and cost are Claude Code's own.
-4. **Edit.** Ask for a change; Claude's Edit asks for permission as it always does. After each Edit or Write the Diff is recomputed, the file gets a dirty marker in the pane, and any chip whose lines no longer match is marked stale. `/revert <path>` restores a Dirty File after a confirmation.
-5. **Come back.** `claude --resume` brings the Conversation back. `/explore` with no argument reopens the last target opened in this repository and recomputes the Diff; a new process cannot tell a resume from a fresh start, so the pane does not open unasked.
+4. **Edit.** Ask for a change; Claude's Edit asks for permission as it always does. After each Edit or Write the Diff is recomputed, the file gets a dirty marker in the pane, and any chip whose lines no longer match is marked stale. `/diff-revert <path>` restores a Dirty File after a confirmation.
+5. **Come back.** `claude --resume` brings the Conversation back. `/diff-explore` with no argument reopens the last target opened in this repository and recomputes the Diff; a new process cannot tell a resume from a fresh start, so the pane does not open unasked.
 
 ## 3. What already exists
 
@@ -137,7 +137,7 @@ A `new`-side ref holds add and context lines numbered on the new Side; an `old`-
 | `register.tsx` | `export const register: Register` | which event is hooked with which matcher; nothing else |
 | `state.ts` | the pane id and the module-level `diff` cache | The atoms (`review` with the target, `WorkspaceInfo`, the file list and folds; `basket` and `anchor`; a Stale Ref is computed when the band draws, from the Basket and the Diff) live in `register.tsx`: the validator reads every `update`'s atom in the file that calls it, so an atom is not imported from elsewhere. `$.state` keys are declared in `types/index.d.ts`; the Diff itself stays in a module variable and is recomputed on load because the state store is for small values |
 | `runner.ts` | `Runner` over `$.process.run` | `cwd` from `$.session.cwd()`, `timeoutMs` for fetches, mapping of exit codes to Workspace errors |
-| `commands.ts` | `runAdd`, `runRef`, `runRefs`: the words of `/add`, `/ref` and `/refs`, over the open Diff and a basket port the hook passes in | argument parsing and the transcript wording; the atoms stay in `register.tsx` (validator rule), as does `/explore` |
+| `commands.ts` | `runAdd`, `runRef`, `runRefs`: the words of `/diff-add`, `/diff-ref` and `/diff-refs`, over the open Diff and a basket port the hook passes in | argument parsing and the transcript wording; the atoms stay in `register.tsx` (validator rule), as does `/diff-explore` |
 | `pane.tsx` | `renderPane($, e, review, actions)`, called by the `ui.render` hook for `{ component: 'Pane', requestId: 'explore' }` in `register.tsx` | the tree in 4.5 over `core/diff/layout.ts`; the pane's own scroll window (`top`) over `bodyRows`; the 100,000-character budget per drawing; presses go back through `actions` (`toggleFold`, `pressGutter`, `addHunk`, `addFile`) so the file only draws |
 | `band.tsx` | `ui.render` for `{ component: 'AbovePrompt' }` | chips, `[add selection]`, `[clear]`; `next(e)` when there is nothing to show |
 | `types/index.d.ts` | the `PluginState` contract | |
@@ -146,7 +146,7 @@ Events, each a one-line hook over a core call:
 
 | Event | Matcher | Does |
 |---|---|---|
-| `session.start` | | registers the commands; a review kept in `$.state` from before a reload comes back (pane reopened, Diff recomputed) unless the session now runs outside its checkout, which drops it. This build raises no event for a directory change, so the start is where it shows. `$.store` serves `/explore` with no argument only: a new process cannot tell a resume from a fresh start, so no pane opens unasked |
+| `session.start` | | registers the commands; a review kept in `$.state` from before a reload comes back (pane reopened, Diff recomputed) unless the session now runs outside its checkout, which drops it. This build raises no event for a directory change, so the start is where it shows. `$.store` serves `/diff-explore` with no argument only: a new process cannot tell a resume from a fresh start, so no pane opens unasked |
 | `command.run` | each command | 4.6 |
 | `ui.render` | `Pane`, `requestId: 'explore'` | draws the pane |
 | `ui.render` | `AbovePrompt` | draws the Basket band |
@@ -156,7 +156,7 @@ Events, each a one-line hook over a core call:
 | `prompt.compose` | | appends one `session` section (`core/prompt/reviewSection.ts`): the target and title, head against base, the base commit for `git diff`, the file list as paths and statuses, how `code_ref` blocks are formatted, never commit or push. No counts or dirty marks: the engine renders the prompt every turn and a changed section loses the prompt cache, so the text holds still across Edits |
 | `tool.call` | `tool: 'Bash'` | refuses a `git commit` with the reason while the auto-commit switch is off; the registration's `.catch` keeps the refusal when the hook itself fails |
 | `tool.call` | `tool: ['Edit', 'Write', 'NotebookEdit']` (this build has no MultiEdit) | `await next(e)`; when the call was answered and the file lies in the checkout, `workspace.diff()` again. The dirty marks follow from the file list and the stale marks from `markStale` when the band draws; a sent prompt marks a Stale Ref's block `stale="true"` |
-| `ui.close` | `id: 'explore'` | keeps the review in state so `/explore` reopens it |
+| `ui.close` | `id: 'explore'` | keeps the review in state so `/diff-explore` reopens it |
 
 ### 4.5 The pane and line selection
 
@@ -176,7 +176,7 @@ Selection, from the reviewer's side:
 
 | Gesture | Result |
 |---|---|
-| drag across lines in the pane, then `[add selection]` or `/add` | `$.ui.selection()` gives the copied text; `locateText` maps it to lines; `captureRef` adds a chip. `Ambiguous` shows a toast naming the candidates and asks for `/ref` |
+| drag across lines in the pane, then `[add selection]` or `/diff-add` | `$.ui.selection()` gives the copied text; `locateText` maps it to lines; `captureRef` adds a chip. `Ambiguous` shows a toast naming the candidates and asks for `/diff-ref` |
 | click a line number, then another | first press sets `anchor`, second press `extend`s and captures at once; pressing the anchor again clears. No shift-click and no drag ranges: presses carry no modifiers |
 | `[+hunk]`, `[+file]` | one press |
 | `#cli` in the prompt | typeahead offers `#src/payments/client.ts`, then `#src/payments/client.ts:40-43` per hunk; `#client.ts:41-43` typed by hand also works; `prompt.submit` appends the token's `code_ref` block after the prompt, the token staying as written so the sentence still reads |
@@ -188,20 +188,20 @@ What the engine gives for free and the mod must not reimplement: wheel and key s
 ### 4.6 Commands
 
 ```
-/explore <number | url | owner/repo#n | branch> [base]   open the PR or branch; with no argument, the last target opened in this repository
-/explore . [base]                                        working tree against base (default origin/HEAD, then main, then master)
-/add                                              add the current terminal selection to the Basket
-/ref path:from-to [old]                           add a typed range
-/refs                                             list the Basket in the transcript
-/refs clear                                       empty the Basket
-/revert path                                      restore a Dirty File, after confirmation
+/diff-explore <number | url | owner/repo#n | branch> [base]   open the PR or branch; with no argument, the last target opened in this repository
+/diff-explore . [base]                                        working tree against base (default origin/HEAD, then main, then master)
+/diff-add                                              add the current terminal selection to the Basket
+/diff-ref path:from-to [old]                           add a typed range
+/diff-refs                                             list the Basket in the transcript
+/diff-refs clear                                       empty the Basket
+/diff-revert path                                      restore a Dirty File, after confirmation
 ```
 
-Names Claude Code already ships (`/pr`, `/diff`, `/review`, `/clear`) are refused at registration, which `claude plugin validate` reports, hence `/explore` and `/refs clear`. `/explore` reports in the transcript ("Checked out feature/retry, 6 files, +184 −37 against main") and updates the status line while running. A Workspace error answers in the transcript with its message and a hint (`core/workspace/errors.ts`: start inside the repository, `gh auth login`, commit or stash first), and the pane's status line shows it; a refresh that fails after an Edit or at a session start, where no command answers, says the same in a toast.
+Names Claude Code already ships (`/pr`, `/diff`, `/review`, `/clear`) are refused at registration, which `claude plugin validate` reports, hence `/diff-explore` and `/diff-refs clear`. `/diff-explore` reports in the transcript ("Checked out feature/retry, 6 files, +184 −37 against main") and updates the status line while running. A Workspace error answers in the transcript with its message and a hint (`core/workspace/errors.ts`: start inside the repository, `gh auth login`, commit or stash first), and the pane's status line shows it; a refresh that fails after an Edit or at a session start, where no command answers, says the same in a toast.
 
 ### 4.6a Options
 
-`register(on, options)` receives the manifest's `userConfig` fields with the defaults filled in, and `core/config.ts` reads them once per load into a `Config` the hooks close over; a change in `/config` reloads the module. `baseRef` is what `/explore .` and `/explore <branch>` measure from when nothing is typed after the target (a pull request keeps its own base branch); `foldLines` is the fold threshold; `inlineRows` the body rows the pane asks for while it sits above the prompt (the dock ignores it). A value that cannot be used falls back to its default, so a hook never sees a bad one.
+`register(on, options)` receives the manifest's `userConfig` fields with the defaults filled in, and `core/config.ts` reads them once per load into a `Config` the hooks close over; a change in `/config` reloads the module. `baseRef` is what `/diff-explore .` and `/diff-explore <branch>` measure from when nothing is typed after the target (a pull request keeps its own base branch); `foldLines` is the fold threshold; `inlineRows` the body rows the pane asks for while it sits above the prompt (the dock ignores it). A value that cannot be used falls back to its default, so a hook never sees a bad one.
 
 ### 4.7 Surfaces
 
@@ -234,13 +234,13 @@ Each bullet that ends with a commit message is one local commit, made as soon as
 - `git init`, commit the existing scaffold as-is. `chore: scaffold server, web and shared types`
 - Restructure into `core/` and `hooks/`; add `.claude-plugin/plugin.json`, `hooks/hooks.json`, `types/index.d.ts`; drop the web dependencies; `node --test` with `erasableSyntaxOnly`; the boundary test. `chore: restructure as a claude code mod with a pure core`
 - Docs: glossary, ADRs 0001 to 0006, research notes, this plan, the parked plan. `docs: mod plan, adr-0006 and parked cli plan`
-- Hello mod: `/explore` registers, opens an empty pane titled `diff`, and the band shows "no refs". `claude plugin validate .` passes, `tsc -p .` passes, and the mod loads in a session started with `claude --plugin-dir .` and hot-reloads on save. `feat: mod skeleton with pane and band`
+- Hello mod: `/diff-explore` registers, opens an empty pane titled `diff`, and the band shows "no refs". `claude plugin validate .` passes, `tsc -p .` passes, and the mod loads in a session started with `claude --plugin-dir .` and hot-reloads on save. `feat: mod skeleton with pane and band`
 
 ### Phase 1: Workspace (1 day)
 
 - Parser fixture tests, fix what they find; `patchRenderer` with the round-trip test. `test: diff parser fixtures and patch renderer`
 - Runner port with the Node adapter; Workspace for `.` and branch targets: merge-base, diff with dirty flags and untracked synthesis, revert; PR targets through `gh` with the error cases and a scripted `gh` fake; temp-repository tests. `feat: workspace over a runner port, with pull requests via gh`
-- `hooks/runner.ts`, `/explore` filling state, status line while running, file list with counts in the pane. `feat: open a pr from the session`
+- `hooks/runner.ts`, `/diff-explore` filling state, status line while running, file list with counts in the pane. `feat: open a pr from the session`
 
 ### Phase 2: diff pane (1 day)
 
@@ -250,14 +250,14 @@ Each bullet that ends with a commit message is one local commit, made as soon as
 ### Phase 3: Code Refs (1 day)
 
 - `selection`, `refs`, `basket` in core, tests first. `feat: selection, refs and basket model`
-- `locate` with tests; `/add` and `[add selection]`; `[+hunk]` and `[+file]`; gutter buttons if the spike said yes. `feat: add selected lines to the basket`
-- Band with chips, `[x]`, scroll-to on press; `prompt.submit` appends the refs and clears the Basket; `/ref`, `/refs`, `/refs clear`. `feat: basket band and code refs in prompts`
+- `locate` with tests; `/diff-add` and `[add selection]`; `[+hunk]` and `[+file]`; gutter buttons if the spike said yes. `feat: add selected lines to the basket`
+- Band with chips, `[x]`, scroll-to on press; `prompt.submit` appends the refs and clears the Basket; `/diff-ref`, `/diff-refs`, `/diff-refs clear`. `feat: basket band and code refs in prompts`
 - `prompt.autocomplete` for `#path` and `#path:from-to`. `feat: ref typeahead in the prompt`
 
 ### Phase 4: edits and context (half a day)
 
 - `prompt.compose` review section. `feat: review context in the system prompt`
-- `tool.call` refresh after Edit and Write, stale marking, `/revert` with confirmation, `session.cwd`, `$.store` for `/explore` with no argument and for reopening on `session.start`. `feat: reflect claude edits in the diff`
+- `tool.call` refresh after Edit and Write, stale marking, `/diff-revert` with confirmation, `session.cwd`, `$.store` for `/diff-explore` with no argument and for reopening on `session.start`. `feat: reflect claude edits in the diff`
 
 ### Phase 5: polish (half a day to 1 day)
 
@@ -275,7 +275,7 @@ Web layer as in appendix A. Review comments via `gh api` behind an explicit conf
 
 1. **A Claude Code mod instead of a standalone terminal app** (ADR-0006). The CLI plan, its stack note and ADR-0005 are kept under `docs/plans/` and `docs/research/` as the fallback.
 2. **The session's working directory is the Workspace.** PRs are checked out in place; the reviewer's own checkout is edited, as for local targets before (ADR-0002, amended).
-3. **Line selection** is terminal text selection plus `/add`, two-click gutter buttons if the spike proves alignment, and typed refs with typeahead. No shift-click or drag ranges: the engine reports no modifiers on presses.
+3. **Line selection** is terminal text selection plus `/diff-add`, two-click gutter buttons if the spike proves alignment, and typed refs with typeahead. No shift-click or drag ranges: the engine reports no modifiers on presses.
 4. **Unified view only.** `Code format="diff"` is unified.
 5. **One package with `core/` and `hooks/`**, `node --test` for core and `claude plugin test` for hooks. No Bun, no OpenTUI, no Agent SDK, no runtime packages.
 6. Earlier decisions that stand: Code Refs are snapshots (ADR-0003); reads are auto-allowed and edits ask, now through Claude Code's own permission system, which the mod does not touch; Claude's model and cost are the session's.
@@ -284,7 +284,7 @@ Web layer as in appendix A. Review comments via `gh api` behind an explicit conf
 
 - **The mod API is declared per build.** The types this plan was checked against come from Claude Code 2.1.319 and are regenerated on every load. `npm run check` runs `claude plugin validate`, so an engine upgrade that changes a shape fails loudly. No package to pin.
 - **100,000 characters per drawing.** Windowing by `scroll.offset` and folding keep any PR under it; the spike measures a 3,000-line PR before the pane depends on it.
-- **Gutter buttons may not align with `Code` rows.** Then selection is drag plus `/add`, hunk and file buttons, and typed refs, which already cover every case; the two-click path is a convenience.
+- **Gutter buttons may not align with `Code` rows.** Then selection is drag plus `/diff-add`, hunk and file buttons, and typed refs, which already cover every case; the two-click path is a convenience.
 - **The shape of selected text is unverified.** `locateText` handles rows with and without a gutter prefix; the spike confirms which it is.
 - **Pane placement.** Docked from 110 columns in a fullscreen terminal, inline above the prompt otherwise. The dock is capped at 45% of the terminal: 57 body columns at 130, 71 at 160 (research note, finding 6), so long lines are truncated and the reader widens the dock by hand. Inline works but the pane competes with the transcript for rows; `userConfig` sets its rows.
 - **`$.process.run` limits.** 4 MiB per stream and a 30-second default timeout: the Runner reports a cut stream, and a cut patch is fetched per file (a file still cut keeps its counts and is drawn as "too large"); `timeoutMs` on fetches.

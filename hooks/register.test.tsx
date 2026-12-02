@@ -81,7 +81,7 @@ const value = (a: Answer, isStdoutTruncated = false) => ({ value: { ...a, isStdo
 /** The answer as the engine gives it past its cap: cut at `cap` bytes and flagged. */
 const cut = (a: Answer, cap: number) => (a.stdout.length > cap ? value({ ...a, stdout: a.stdout.slice(0, cap) }, true) : value(a))
 
-test('/explore . opens the working tree and the pane shows its files', async ($, on) => {
+test('/diff-explore . opens the working tree and the pane shows its files', async ($, on) => {
   mock.clock(on, { now: 1_700_000_000_000 })
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -90,7 +90,7 @@ test('/explore . opens the working tree and the pane shows its files', async ($,
   on('process.run', (_, e) => value(gitAnswer(e.argv)))
 
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ ...RUN, command: 'explore', args: '.' })
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: '.' })
   expect(ran.text).toBe('Opened working tree: 1 file, +2 −1 against origin/HEAD.')
 
   for (const surface of ['terminal'] as const) {
@@ -105,7 +105,7 @@ test('/explore . opens the working tree and the pane shows its files', async ($,
   }
 })
 
-test('/explore . <base> measures from the given ref', async ($, on) => {
+test('/diff-explore . <base> measures from the given ref', async ($, on) => {
   mock.clock(on)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -119,12 +119,12 @@ test('/explore . <base> measures from the given ref', async ($, on) => {
   })
 
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ ...RUN, command: 'explore', args: '. main' })
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: '. main' })
   expect(ran.text).toBe('Opened working tree: 1 file, +2 −1 against main.')
   expect(seen.some(line => line.includes('rev-parse --verify'))).toBe(false)
 })
 
-test('/explore reports a workspace error in the transcript and the pane', async ($, on) => {
+test('/diff-explore reports a workspace error in the transcript and the pane', async ($, on) => {
   mock.clock(on)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
@@ -133,7 +133,7 @@ test('/explore reports a workspace error in the transcript and the pane', async 
   on('process.run', () => value({ exitCode: 128, stdout: '', stderr: 'fatal: not a git repository (or any of the parent directories): .git' }))
 
   await $.session.start({ cwd: '/elsewhere', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ ...RUN, command: 'explore', args: '412' })
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: '412' })
   expect(ran.text).toBe('Could not open PR #412: not inside a git repository. Start Claude Code inside the repository.')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -141,14 +141,14 @@ test('/explore reports a workspace error in the transcript and the pane', async 
   await ui.unmount()
 })
 
-test('/explore without a usable target explains itself', async ($, on) => {
+test('/diff-explore without a usable target explains itself', async ($, on) => {
   mock.clock(on)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ ...RUN, command: 'explore', args: 'a..b' })
-  expect(ran.text).toMatch(/^Usage: \/explore/)
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: 'a..b' })
+  expect(ran.text).toMatch(/^Usage: \/diff-explore/)
 })
 
 /** One file, three hunks of 600 added lines: 1,800 changed lines, over the fold threshold.
@@ -174,7 +174,7 @@ async function openBig($: Engine, on: On) {
   on('session.cwd', () => ({ value: '/repo' }))
   on('process.run', (_, e) => value(gitAnswer(e.argv, BIG_PATCH)))
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ ...RUN, command: 'explore', args: '.' })
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: '.' })
   expect(ran.text).toBe('Opened working tree: 1 file, +1800 −0 against origin/HEAD.')
 }
 
@@ -226,7 +226,7 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   expect((await ui.find({ type: 'Button', key: 'view' }))?.text).toBe('side-by-side: off')
 
   // A chip brings its hunk to the window's top: the second hunk, at row 602.
-  await run($, 'ref', 'big.ts:1000')
+  await run($, 'diff-ref', 'big.ts:1000')
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await band.press({ key: 'ref:big.ts:new:1000-1000' })
   expect(await codes()).toEqual(['@@ -1000,0 +1000,16 @@'])
@@ -314,34 +314,34 @@ async function openSample(
     return value(gitAnswer(e.argv, repo.patch, repo.status))
   })
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  const ran = await $.command.run({ ...RUN, command: 'explore', args: '.' })
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: '.' })
   expect(ran.text).toBe(`Opened working tree: 4 files, +7 −5 against ${against}.`)
 }
 
-const add = ($: Engine) => $.command.run({ ...RUN, command: 'add', args: '' }).then(r => r.text)
+const add = ($: Engine) => $.command.run({ ...RUN, command: 'diff-add', args: '' }).then(r => r.text)
 
-test('/add puts the selected lines in the refs once, and explains a miss', async ($, on) => {
+test('/diff-add puts the selected lines in the refs once, and explains a miss', async ($, on) => {
   const selected: { text?: string } = { text: '  if (!res.ok && retryable(res)) {\n    return retry(() => charge(url, opts));\n' }
   await openSample($, on, { selected })
   expect(await add($)).toBe('Added client.ts:41-42.')
   expect(await add($)).toBe('client.ts:41-42 is already in the refs.')
   selected.text = '  return res.json();'
   expect(await add($)).toBe(
-    'The selection is in several places: README.md:2 (old), src/payments/client.ts:43. Add one with /ref path:from-to.',
+    'The selection is in several places: README.md:2 (old), src/payments/client.ts:43. Add one with /diff-ref path:from-to.',
   )
   selected.text = 'nothing like this'
   expect(await add($)).toBe('The selected text is not in the diff.')
   selected.text = undefined
-  expect(await add($)).toBe('Select lines in the diff pane, then run /add.')
+  expect(await add($)).toBe('Select lines in the diff pane, then run /diff-add.')
 })
 
-test('/add before /explore says so', async ($, on) => {
+test('/diff-add before /diff-explore says so', async ($, on) => {
   mock.clock(on)
   on('ui.selection', () => ({ value: { text: 'x' } }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  expect(await add($)).toBe('Nothing is open. Run /explore first.')
+  expect(await add($)).toBe('Nothing is open. Run /diff-explore first.')
 })
 
 test('the pane adds a hunk, a file, and a gutter range on the second press', async ($, on) => {
@@ -535,21 +535,21 @@ const PROMPT = { wait: false, origin: { kind: 'composer' } } as const
 
 const run = ($: Engine, command: string, args = '') => $.command.run({ ...RUN, command, args }).then(r => r.text)
 
-test('/ref adds a typed range; /refs lists the basket and clears it', async ($, on) => {
+test('/diff-ref adds a typed range; /diff-refs lists the basket and clears it', async ($, on) => {
   await openSample($, on)
-  expect(await run($, 'ref')).toBe('Usage: /ref path:from-to [old]')
-  expect(await run($, 'ref', 'client.ts:41-43 sideways')).toBe('Usage: /ref path:from-to [old]')
-  expect(await run($, 'ref', 'nope.ts:1')).toBe('No file in the diff matches nope.ts')
-  expect(await run($, 'refs')).toBe('No refs. Select lines in the diff pane and run /add, or /ref path:from-to.')
-  expect(await run($, 'ref', 'client.ts:41-43')).toBe('Added client.ts:41-43.')
-  expect(await run($, 'ref', 'README.md:1-2 old')).toBe('Added README.md:1-2 (old).')
-  expect(await run($, 'ref', 'client.ts:41-43')).toBe('client.ts:41-43 is already in the refs.')
-  expect(await run($, 'refs')).toBe(
+  expect(await run($, 'diff-ref')).toBe('Usage: /diff-ref path:from-to [old]')
+  expect(await run($, 'diff-ref', 'client.ts:41-43 sideways')).toBe('Usage: /diff-ref path:from-to [old]')
+  expect(await run($, 'diff-ref', 'nope.ts:1')).toBe('No file in the diff matches nope.ts')
+  expect(await run($, 'diff-refs')).toBe('No refs. Select lines in the diff pane and run /diff-add, or /diff-ref path:from-to.')
+  expect(await run($, 'diff-ref', 'client.ts:41-43')).toBe('Added client.ts:41-43.')
+  expect(await run($, 'diff-ref', 'README.md:1-2 old')).toBe('Added README.md:1-2 (old).')
+  expect(await run($, 'diff-ref', 'client.ts:41-43')).toBe('client.ts:41-43 is already in the refs.')
+  expect(await run($, 'diff-refs')).toBe(
     '2 refs for the next prompt:\nr1  src/payments/client.ts:41-43  (3 lines)\nr2  README.md:1-2 (old)  (2 lines)',
   )
-  expect(await run($, 'refs', 'clear')).toBe('Refs cleared.')
-  expect(await run($, 'refs', 'clear')).toBe('No refs to clear.')
-  expect(await run($, 'refs', 'x')).toBe('Usage: /refs [clear]')
+  expect(await run($, 'diff-refs', 'clear')).toBe('Refs cleared.')
+  expect(await run($, 'diff-refs', 'clear')).toBe('No refs to clear.')
+  expect(await run($, 'diff-refs', 'x')).toBe('Usage: /diff-refs [clear]')
 })
 
 test('the band shows the basket as chips; a chip scrolls, [x], [add selection] and [clear] act on it', async ($, on) => {
@@ -565,7 +565,7 @@ test('the band shows the basket as chips; a chip scrolls, [x], [add selection] a
   expect(await ui.find({ type: 'Text', text: /^refs: none$/ })).toBeDefined()
   expect(await ui.find({ key: 'clear-refs' })).toBeUndefined()
 
-  await run($, 'ref', 'client.ts:82')
+  await run($, 'diff-ref', 'client.ts:82')
   await ui.redraw()
   const chip = 'ref:src/payments/client.ts:new:82-82'
   expect((await ui.find({ key: chip }))?.text).toBe('client.ts:82')
@@ -587,7 +587,7 @@ test('the band shows the basket as chips; a chip scrolls, [x], [add selection] a
   // The same band on the desktop surface.
   const desktop = await $.ui.mount({ ...BAND, surface: 'desktop' })
   expect(await desktop.find({ type: 'Text', text: /^refs: none$/ })).toBeDefined()
-  await run($, 'ref', 'client.ts:82')
+  await run($, 'diff-ref', 'client.ts:82')
   await desktop.redraw()
   expect((await desktop.find({ key: chip }))?.text).toBe('client.ts:82')
   await desktop.press({ key: 'drop:src/payments/client.ts:new:82-82' })
@@ -598,7 +598,7 @@ test('the band shows the basket as chips; a chip scrolls, [x], [add selection] a
 test('a prompt carries the basket and the typed refs as code_ref blocks, then the basket is empty', async ($, on) => {
   on('prompt.submit', (_, e) => ({ text: e.text }))
   await openSample($, on)
-  await run($, 'ref', 'client.ts:41-43')
+  await run($, 'diff-ref', 'client.ts:41-43')
   const sent = await $.prompt.submit({ ...PROMPT, text: 'why is this retry safe? also #retry.ts:1-2' })
   expect(sent.drop).toBeUndefined()
   expect(sent.text).toBe(
@@ -619,7 +619,7 @@ test('a prompt carries the basket and the typed refs as code_ref blocks, then th
       '</code_ref>',
     ].join('\n'),
   )
-  expect(await run($, 'refs')).toBe('No refs. Select lines in the diff pane and run /add, or /ref path:from-to.')
+  expect(await run($, 'diff-refs')).toBe('No refs. Select lines in the diff pane and run /diff-add, or /diff-ref path:from-to.')
   expect((await $.prompt.submit({ ...PROMPT, text: 'and now?' })).text).toBe('and now?')
 })
 
@@ -668,8 +668,8 @@ test('an Edit in the checkout refreshes the diff: a dirty mark on the file, a st
   on('prompt.submit', (_, e) => ({ text: e.text }))
   on('tool.call', { tool: 'Edit' }, (_, e) => edited(e))
   await openSample($, on, { repo })
-  await run($, 'ref', 'client.ts:41-42')
-  await run($, 'ref', 'retry.ts:1-3')
+  await run($, 'diff-ref', 'client.ts:41-42')
+  await run($, 'diff-ref', 'retry.ts:1-3')
 
   // An edit elsewhere leaves the review alone, whatever git would now say.
   repo.status = ' M src/payments/client.ts\0'
@@ -727,7 +727,7 @@ test('a Bash command that deletes a file refreshes the diff: the file leaves the
   expect(section).not.toContain('retry.ts')
 })
 
-test('/revert restores a dirty file once the person confirms, and explains every other case', async ($, on) => {
+test('/diff-revert restores a dirty file once the person confirms, and explains every other case', async ($, on) => {
   const repo = sampleRepo()
   repo.status = ' M src/payments/client.ts\0'
   // The restore leaves the tree clean, as git would.
@@ -743,26 +743,26 @@ test('/revert restores a dirty file once the person confirms, and explains every
     return { result: { questions: e.questions, answers: { [question]: answer } } }
   })
   await openSample($, on, { repo })
-  expect(await run($, 'revert')).toBe('Usage: /revert <path>')
-  expect(await run($, 'revert', 'nope.ts')).toBe('nope.ts is not in the diff.')
-  expect(await run($, 'revert', 'README.md')).toBe('README.md has no uncommitted changes.')
-  expect(await run($, 'revert', 'src/payments/client.ts')).toBe('Kept src/payments/client.ts.')
+  expect(await run($, 'diff-revert')).toBe('Usage: /diff-revert <path>')
+  expect(await run($, 'diff-revert', 'nope.ts')).toBe('nope.ts is not in the diff.')
+  expect(await run($, 'diff-revert', 'README.md')).toBe('README.md has no uncommitted changes.')
+  expect(await run($, 'diff-revert', 'src/payments/client.ts')).toBe('Kept src/payments/client.ts.')
   expect(asked).toEqual(['Revert src/payments/client.ts? Its uncommitted changes are lost; a file not yet committed is deleted.'])
   answer = 'Revert'
-  expect(await run($, 'revert', 'src/payments/client.ts')).toBe('Reverted src/payments/client.ts.')
+  expect(await run($, 'diff-revert', 'src/payments/client.ts')).toBe('Reverted src/payments/client.ts.')
   expect(repo.calls.some(line => line.endsWith('restore --source=HEAD --staged --worktree -- src/payments/client.ts'))).toBe(true)
-  expect(await run($, 'revert', 'src/payments/client.ts')).toBe('src/payments/client.ts has no uncommitted changes.')
+  expect(await run($, 'diff-revert', 'src/payments/client.ts')).toBe('src/payments/client.ts has no uncommitted changes.')
 })
 
-test('/revert before /explore says so', async ($, on) => {
+test('/diff-revert before /diff-explore says so', async ($, on) => {
   mock.clock(on)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  expect(await run($, 'revert', 'x.ts')).toBe('Nothing is open. Run /explore first.')
+  expect(await run($, 'diff-revert', 'x.ts')).toBe('Nothing is open. Run /diff-explore first.')
 })
 
-test('/explore with no argument reopens the last target of this repository, kept in the store', async ($, on) => {
+test('/diff-explore with no argument reopens the last target of this repository, kept in the store', async ($, on) => {
   const stored = new Map<string, unknown>()
   on('store.get', (_, e) => ({ value: stored.get(e.key) }))
   on('store.set', (_, e) => {
@@ -772,27 +772,27 @@ test('/explore with no argument reopens the last target of this repository, kept
   })
   await openSample($, on, { withStore: false })
   expect(stored.get('recent')).toEqual({ '/repo': { target: { kind: 'worktree' }, baseRef: null, commits: true } })
-  expect(await run($, 'explore')).toBe('Opened working tree: 4 files, +7 −5 against origin/HEAD.')
+  expect(await run($, 'diff-explore')).toBe('Opened working tree: 4 files, +7 −5 against origin/HEAD.')
 })
 
-test('/explore with no argument and nothing remembered here says so', async ($, on) => {
+test('/diff-explore with no argument and nothing remembered here says so', async ($, on) => {
   mock.clock(on)
   mock.store(on, { recent: { '/work/pay': { target: { kind: 'pr', number: 412 }, baseRef: null } } })
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/elsewhere' }))
   await $.session.start({ cwd: '/elsewhere', surface: 'terminal', isInteractive: true })
-  expect(await run($, 'explore')).toBe('Nothing to reopen here. Usage: /explore <number | url | owner/repo#n | branch | .> [base ref]')
+  expect(await run($, 'diff-explore')).toBe('Nothing to reopen here. Usage: /diff-explore <number | url | owner/repo#n | branch | .> [base ref]')
 })
 
 test('a session that starts outside the checkout drops the review it kept', async ($, on) => {
   await openSample($, on)
-  await run($, 'ref', 'client.ts:41-42')
+  await run($, 'diff-ref', 'client.ts:41-42')
   await $.session.start({ cwd: '/elsewhere', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^Nothing open/ })).toBeDefined()
   await ui.unmount()
-  expect(await run($, 'refs')).toBe('No refs. Select lines in the diff pane and run /add, or /ref path:from-to.')
+  expect(await run($, 'diff-refs')).toBe('No refs. Select lines in the diff pane and run /diff-add, or /diff-ref path:from-to.')
 })
 
 /** A Bash run as the kit's bottom answers one the test raises. */
@@ -826,7 +826,7 @@ test('the head row switch turns commits off and on: the section changes and a gi
   expect(stored.get('recent')).toEqual({ '/repo': { target: { kind: 'worktree' }, baseRef: null, commits: false } })
 
   // The setting comes back with the repository.
-  expect(await run($, 'explore', '.')).toBe('Opened working tree: 4 files, +7 −5 against origin/HEAD.')
+  expect(await run($, 'diff-explore', '.')).toBe('Opened working tree: 4 files, +7 −5 against origin/HEAD.')
   await ui.redraw()
   expect((await ui.find({ key: 'commits' }))?.text).toBe('auto-commit: off')
   await ui.press({ key: 'commits' })
@@ -853,7 +853,7 @@ test(
     await ui.unmount()
 
     // A base ref typed after the target wins over the configured one.
-    expect(await run($, 'explore', '. main')).toBe('Opened working tree: 4 files, +7 −5 against main.')
+    expect(await run($, 'diff-explore', '. main')).toBe('Opened working tree: 4 files, +7 −5 against main.')
   },
 )
 
@@ -880,7 +880,7 @@ test('a patch the engine cuts at its cap is fetched per file; a file still cut s
   on('process.run', (_, e) => cut(gitAnswer(e.argv), 100))
 
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  expect(await run($, 'explore', '.')).toBe('Opened working tree: 1 file, +2 −1 against origin/HEAD.')
+  expect(await run($, 'diff-explore', '.')).toBe('Opened working tree: 1 file, +2 −1 against origin/HEAD.')
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Box', text: /^M src\/client\.ts\s+\+2 −1 · too large to draw$/ })).toBeDefined()
   expect(await ui.findAll({ type: 'Code' })).toHaveLength(0)
