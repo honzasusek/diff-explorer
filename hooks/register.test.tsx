@@ -375,7 +375,12 @@ test('the head folds and unfolds every file at once; the button that would chang
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     const count = async () => (await ui.find({ type: 'Text', text: /folded$/ }))?.text
-    const dim = async () => [(await ui.find({ key: 'fold-all' }))?.props.dimColor, (await ui.find({ key: 'unfold-all' }))?.props.dimColor]
+    // The terminal draws a dim button in the band's faint gray; the desktop dims it.
+    const isDim = async (key: string, label: string) =>
+      surface === 'terminal'
+        ? (await ui.find({ type: 'Text', text: label }))?.props.color === 'inactive'
+        : (await ui.find({ key }))?.props.dimColor
+    const dim = async () => [await isDim('fold-all', 'fold all'), await isDim('unfold-all', 'unfold all')]
     expect(await count()).toBe('0/4 folded')
     expect(await dim()).toEqual([false, true])
 

@@ -123,13 +123,14 @@ export function fileHeader(f: DiffFile): string {
   return `${BADGES[f.status]} ${f.path}${from}  ${counts(f)}${note}${f.dirty === true ? ' ●' : ''}`
 }
 
-/** The colors of a file header, drawn as a band across the pane so each file
- * stands out from the diff under it. The fill is the theme's text color and
- * the words its inverse: black on white in a dark theme, white on black in a
- * light one. The +file and fold buttons on it are `subtle`, the theme's faint
- * gray, dark in a dark theme and light in a light one, so they show on either
- * fill. */
-const BAND = { fill: 'text', words: 'inverseText', buttons: 'subtle' } as const
+/** The colors of the head and of each file header, drawn as bands across
+ * the pane so they stand out from the diff under them. The fill is the
+ * theme's text color and the words its inverse: black on white in a dark
+ * theme, white on black in a light one. Buttons and the fold count are
+ * `subtle`, a gray that reads well on either fill. A head button that would
+ * change nothing, and the `|` dividers, are `inactive`, a gray closer to the
+ * fill, so they recede. */
+const BAND = { fill: 'text', words: 'inverseText', buttons: 'subtle', faint: 'inactive' } as const
 
 /** Where the path sits in `fileHeader(f)`, which the pane makes pressable: for `M src/a.ts  +2 −1`, from 2 to 10. The header opens
  * with the one-letter badge and a space, then the path. */
@@ -322,7 +323,9 @@ export function renderPane(
   // items. The buttons sit on the head's row while its text keeps HEAD_ROOM
   // cells; in a narrower pane they move under it, packed into as many rows
   // as they need. The fold count stays beside the head either way. The fold
-  // buttons wait for the diff, which says what there is to fold.
+  // buttons wait for the diff, which says what there is to fold. The head's
+  // rows are a band (BAND); the status line under them is not, so the head
+  // and the first file's band stay apart.
   const { canFold, canUnfold } = foldState(foldedNow, foldable.length)
   const buttons = [
     ...(foldable.length > 0
@@ -572,7 +575,7 @@ export function renderPane(
   }
 
   const divider = (key: string) => (
-    <Text key={`|${key}`} dimColor>
+    <Text key={`|${key}`} color={BAND.faint}>
       |
     </Text>
   )
@@ -580,12 +583,14 @@ export function renderPane(
   const drawButtons = (row: typeof buttons, first: boolean) =>
     row.flatMap((button, i) => [
       ...(i > 0 || !first ? [divider(button.key)] : []),
-      <Button key={button.key} plain dimColor={button.dim} label={button.label} onPress={button.press} />,
+      <Button key={button.key} plain label={button.label} onPress={button.press}>
+        <Text color={button.dim ? BAND.faint : BAND.buttons}>{button.label}</Text>
+      </Button>,
     ])
   const headText = (
     <Box flexDirection="column" flexShrink={1}>
       {headRows.map((row, i) => (
-        <Text key={`head:${i}`} bold wrap="truncate-end">
+        <Text key={`head:${i}`} bold color={BAND.words} wrap="truncate-end">
           {row}
         </Text>
       ))}
@@ -594,17 +599,19 @@ export function renderPane(
 
   return (
     <Box flexDirection="column">
-      <Box flexDirection="row" gap={1}>
-        {headText}
-        {foldedCount !== '' && divider('count')}
-        {foldedCount !== '' && <Text dimColor>{foldedCount}</Text>}
-        {buttonsBeside && drawButtons(buttons, false)}
-      </Box>
-      {buttonRows.map((row, i) => (
-        <Box key={`buttons:${i}`} flexDirection="row" gap={1}>
-          {drawButtons(row, true)}
+      <Box key="head" flexDirection="column" backgroundColor={BAND.fill}>
+        <Box flexDirection="row" gap={1}>
+          {headText}
+          {foldedCount !== '' && divider('count')}
+          {foldedCount !== '' && <Text color={BAND.buttons}>{foldedCount}</Text>}
+          {buttonsBeside && drawButtons(buttons, false)}
         </Box>
-      ))}
+        {buttonRows.map((row, i) => (
+          <Box key={`buttons:${i}`} flexDirection="row" gap={1}>
+            {drawButtons(row, true)}
+          </Box>
+        ))}
+      </Box>
       {statusRows.map((row, i) => (
         <Text key={`status:${i}`} dimColor wrap="truncate-end">
           {row}
