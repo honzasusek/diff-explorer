@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderSurface } from 'claude-code'
+import type { EngineInterface, Register } from 'claude-code'
 
 import type { DiffView, Review, ReviewFile, ReviewInfo } from '../types'
 import type { CodeRef, Diff, DiffFile, HunkRow, WorkspaceInfo } from '../core/types.ts'
@@ -8,7 +8,7 @@ import { isWholeFileFresh } from '../core/basket/wholeFile.ts'
 import { readConfig } from '../core/config.ts'
 import type { Config } from '../core/config.ts'
 import { fileKey, hunkKey } from '../core/diff/layout.ts'
-import { hunkOfRef, promptWithRefs, refLabel, refsInText, suggestRefs } from '../core/diff/refs.ts'
+import { hunkOfRef, promptWithRefs, refLabel, refTokenAt, refsInText, suggestRefs } from '../core/diff/refs.ts'
 import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff/selection.ts'
 import { SECTION_ID, reviewSection } from '../core/prompt/reviewSection.ts'
 import type { ReviewSummary } from '../core/prompt/reviewSection.ts'
@@ -322,7 +322,7 @@ function paneActions($: EngineInterface): PaneActions {
     addHunk: (file: DiffFile, index: number) => void addCaptured($, captureHunk(file, index)).catch(log('+hunk')),
     addFile: (file: DiffFile) => void addWholeFile($, file).catch(log('+file')),
     pick: (key: string | null) => void update($, picking, () => key).catch(log('pick lines')),
-    copyPath: (file: DiffFile, surface: RenderSurface) => void copyPath($, file, surface).catch(log('copy path')),
+    refPath: (file: DiffFile) => void refPath($, file).catch(log('ref path')),
     foldAll: (folded: boolean) =>
       void update($, review, r => (r === null || r.files === null ? r : { ...r, files: r.files.map(f => ({ ...f, folded })) })).catch(
         log(folded ? 'fold all' : 'unfold all'),
@@ -330,29 +330,22 @@ function paneActions($: EngineInterface): PaneActions {
   }
 }
 
-/** Puts a file's whole path, as the header shows it, on the clipboard of
- * the surface pressed on, and says so in a toast: `Copied
- * src/payments/client.ts`. The engine copies only on the terminal so far, so
- * where it could not, the path goes to the host's own clipboard tool (pbcopy
- * on a Mac) instead: the desktop app runs on that host. */
-async function copyPath($: EngineInterface, file: DiffFile, surface: RenderSurface): Promise<void> {
-  const path = file.path
-  const copied = await $.ui.copy({ text: path, surface })
-  if (copied.isCopied || (copied.reason !== 'refused' && (await copiedOnHost($, path)))) {
-    $.ui.toast(`Copied ${path}`)
+/** A press on a file's path: types the file into the prompt as a ref,
+ * `#src/payments/client.ts`, at the cursor, so the next prompt carries its
+ * changed lines as typed refs do. Where no prompt box takes the text (a
+ * surface that draws its own, or a dialog holding the keys) or no token can
+ * spell the path (a space in it), the file goes to the refs above the prompt
+ * instead, which the next prompt carries the same way. */
+async function refPath($: EngineInterface, file: DiffFile): Promise<void> {
+  const ref = captureFile(file)
+  if (ref === undefined) {
+    $.ui.toast(`${file.path} has no lines to quote`)
     return
   }
-  $.ui.toast(`Could not copy ${path}: this ${surface} has no clipboard the mod can reach`)
-}
-
-/** Whether pbcopy, the Mac's clipboard tool, took the text. Elsewhere it
- * does not start, which is a no. */
-async function copiedOnHost($: EngineInterface, text: string): Promise<boolean> {
-  try {
-    return (await $.process.run(['pbcopy'], { stdin: text, timeoutMs: 5000 })).exitCode === 0
-  } catch {
-    return false
-  }
+  const box = await $.prompt.read()
+  const token = refTokenAt(file.path, box.text, box.cursor)
+  if (token !== undefined && (await $.prompt.fill({ text: token, mode: 'insert' })).isFilled) return
+  await addCaptured($, ref)
 }
 
 /** Flips the commits switch and remembers it for the repository. */

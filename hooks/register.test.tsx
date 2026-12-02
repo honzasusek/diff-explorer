@@ -71,7 +71,6 @@ function gitAnswer(argv: readonly string[], patch = PATCH, status = ''): Answer 
   if (line.includes('diff --numstat -z -M base000 -- src/client.ts')) return ok('2\t1\tsrc/client.ts\0')
   if (line.includes('-U2147483647 base000 -- src/payments/client.ts')) return ok(WHOLE_CLIENT)
   if (line.includes('restore --source=HEAD') || line.includes('clean --force')) return ok('')
-  if (argv[0] === 'pbcopy') return ok('')
 
   return { exitCode: 1, stdout: '', stderr: `unexpected: ${line}` }
 }
@@ -306,7 +305,7 @@ async function openSample(
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: '/repo' }))
   on('process.run', (_, e) => {
-    const line = e.argv.join(' ') + (e.init?.stdin === undefined ? '' : ` < ${e.init.stdin}`)
+    const line = e.argv.join(' ')
     repo.calls.push(line)
     repo.onCall?.(line)
     if (repo.fail !== undefined) return value({ exitCode: 128, stdout: '', stderr: repo.fail })
@@ -392,42 +391,37 @@ test('the head folds and unfolds every file at once; the button that would chang
   }
 })
 
-test('a press on the path copies it whole: the surface copies on the terminal, pbcopy where it cannot', async ($, on) => {
-  // Beneath the mod the test stands for the engine's copy: the terminal
-  // takes the text, the desktop has no clipboard path, a third refuses.
-  const copies: string[] = []
-  on('ui.copy', (_, e) => {
-    copies.push(`${e.surface}: ${e.text}`)
-    if (e.surface === 'terminal') return { value: { isCopied: true } }
+test('a press on the path types the file into the prompt as a #path ref; with no box to take it, the file joins the refs', async ($, on) => {
+  // Beneath the mod the test stands for the prompt box: it holds "explain",
+  // the cursor at its end, and takes a fill until the desktop, which draws a
+  // box of its own.
+  const fills: { text: string; mode: string }[] = []
+  let boxTakes = true
+  on('prompt.read', () => ({ value: { text: 'explain', cursor: 7 } }))
+  on('prompt.fill', (_, e) => {
+    fills.push({ text: e.text, mode: e.mode })
 
-    return { value: { isCopied: false, reason: e.surface === 'desktop' ? 'no-clipboard' : 'refused' } }
+    return boxTakes ? { isFilled: true } : { isFilled: false, refusal: 'no_composer' }
   })
   const toasts: string[] = []
-  const repo = sampleRepo()
-  await openSample($, on, { toasts, repo })
+  await openSample($, on, { toasts })
 
   const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const path = await terminal.find({ key: 'path:src-payments-client-ts:0' })
   expect(path?.text).toBe('src/payments/client.ts')
   expect(path?.children).toMatchObject([{ props: { bold: true, underline: true } }])
   await terminal.press({ key: 'path:src-payments-client-ts:0' })
-  expect(copies).toEqual(['terminal: src/payments/client.ts'])
-  expect(toasts).toEqual(['Copied src/payments/client.ts'])
+  expect(fills).toEqual([{ text: ' #src/payments/client.ts ', mode: 'insert' }])
+  expect(toasts).toEqual([])
   await terminal.unmount()
 
+  boxTakes = false
   const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await desktop.find({ key: 'path:src-payments-retry-ts' }))?.text).toBe('src/payments/retry.ts')
   await desktop.press({ key: 'path:src-payments-retry-ts' })
-  expect(copies[1]).toBe('desktop: src/payments/retry.ts')
-  expect(repo.calls.at(-1)).toBe('pbcopy < src/payments/retry.ts')
-  expect(toasts[1]).toBe('Copied src/payments/retry.ts')
+  expect(fills[1]).toEqual({ text: ' #src/payments/retry.ts ', mode: 'insert' })
+  expect(toasts).toEqual(['Added retry.ts:1-3 to the refs'])
   await desktop.unmount()
-
-  const mobile = await $.ui.mount({ ...PANE, surface: 'mobile' })
-  await mobile.press({ key: 'path:src-payments-retry-ts' })
-  expect(repo.calls.at(-1)).toBe('pbcopy < src/payments/retry.ts')
-  expect(toasts[2]).toBe('Could not copy src/payments/retry.ts: this mobile has no clipboard the mod can reach')
-  await mobile.unmount()
 })
 
 test('the desktop draws each hunk as one text block with its numbers, and picks lines in a mode', async ($, on) => {

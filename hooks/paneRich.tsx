@@ -423,7 +423,7 @@ export function renderRichPane(
             <Box flexGrow={1} flexShrink={1} flexDirection="row" flexWrap="wrap">
               {pathSplit(fileHeader(file), pathAt(file)).map((part, i) =>
                 i === 1 ? (
-                  <Button key={`path:${file.id}`} plain onPress={press => actions.copyPath(file, press.surface)}>
+                  <Button key={`path:${file.id}`} plain onPress={() => actions.refPath(file)}>
                     <Text weight="semibold" underline>
                       {part}
                     </Text>

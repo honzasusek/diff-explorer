@@ -1,4 +1,4 @@
-import type { EngineInterface, RenderElement, RenderInput, RenderSurface } from 'claude-code'
+import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import type { DiffView, Review, ReviewFile } from '../types'
 import type { DiffFile, DiffLine, Hunk, HunkRow, Side } from '../core/types.ts'
@@ -55,9 +55,9 @@ export interface PaneActions {
   toggleView(): void
   /** The desktop pane's pick mode: draw this hunk (`src-a-ts:2`) a line per row, or none. */
   pick(key: string | null): void
-  /** A press on the path in a file's header: puts the whole path on the
-   * clipboard of the surface pressed on. */
-  copyPath(file: DiffFile, surface: RenderSurface): void
+  /** A press on the path in a file's header: puts the file in the prompt as
+   * a ref, `#src/payments/client.ts`, at the cursor. */
+  refPath(file: DiffFile): void
   /** The head's `fold all` (true) and `unfold all` (false): every file at once. */
   foldAll(folded: boolean): void
 }
@@ -367,7 +367,7 @@ export function renderPane(
       const isFolded = folded.has(file.id)
       // The header's rows, each split around the path, which is drawn
       // underlined in a Button of its own (one per row a long path is cut
-      // over) that copies the whole path.
+      // over) that puts the file in the prompt as a ref.
       const header = fileHeader(file)
       const path = pathAt(file)
       const firstRow = Math.max(0, offset - slot.top)
@@ -381,7 +381,7 @@ export function renderPane(
                 <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
                   {pieces.map((piece, j) =>
                     piece.marked ? (
-                      <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={press => actions.copyPath(file, press.surface)}>
+                      <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={() => actions.refPath(file)}>
                         <Text bold underline>
                           {piece.text}
                         </Text>
