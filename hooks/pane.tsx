@@ -377,7 +377,19 @@ export function renderPane(
       const isFolded = folded.has(file.id)
       // The header's rows, each split around the path, which is drawn in a
       // Button of its own (one per row a long path is cut over) that puts the
-      // file in the prompt as a ref.
+      // file in the prompt as a ref. The header is a band (BAND) only while
+      // the file's hunks show under it; folded, or with nothing to show (a
+      // binary file), it is plain bold words with dim buttons.
+      const isBand = !isFolded && file.hunks.length > 0
+      const words = isBand ? BAND.words : undefined
+      const headerButton = (key: string, label: string, press: () => void) =>
+        isBand ? (
+          <Button key={key} plain label={label} onPress={press}>
+            <Text color={BAND.buttons}>{label}</Text>
+          </Button>
+        ) : (
+          <Button key={key} plain dimColor label={label} onPress={press} />
+        )
       const header = fileHeader(file)
       const path = pathAt(file)
       const firstRow = Math.max(0, offset - slot.top)
@@ -385,19 +397,19 @@ export function renderPane(
       const parts = []
       if (headerRows.length > 0) {
         parts.push(
-          <Box key={`fh:${file.id}`} flexDirection="row" gap={1} backgroundColor={BAND.fill}>
+          <Box key={`fh:${file.id}`} flexDirection="row" gap={1} backgroundColor={isBand ? BAND.fill : undefined}>
             <Box flexDirection="column" flexGrow={1} flexShrink={1}>
               {headerRows.map((pieces, i) => (
                 <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
                   {pieces.map((piece, j) =>
                     piece.marked ? (
                       <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={() => actions.refPath(file)}>
-                        <Text bold color={BAND.words}>
+                        <Text bold color={words}>
                           {piece.text}
                         </Text>
                       </Button>
                     ) : (
-                      <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold color={BAND.words}>
+                      <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold color={words}>
                         {piece.text}
                       </Text>
                     ),
@@ -405,16 +417,8 @@ export function renderPane(
                 </Box>
               ))}
             </Box>
-            {file.hunks.length > 0 && (
-              <Button key={`file+:${file.id}`} plain label="+file" onPress={() => actions.addFile(file)}>
-                <Text color={BAND.buttons}>+file</Text>
-              </Button>
-            )}
-            {file.hunks.length > 0 && (
-              <Button key={`fold:${file.id}`} plain label={foldLabel(isFolded)} onPress={() => actions.toggleFold(file.id)}>
-                <Text color={BAND.buttons}>{foldLabel(isFolded)}</Text>
-              </Button>
-            )}
+            {file.hunks.length > 0 && headerButton(`file+:${file.id}`, '+file', () => actions.addFile(file))}
+            {file.hunks.length > 0 && headerButton(`fold:${file.id}`, foldLabel(isFolded), () => actions.toggleFold(file.id))}
           </Box>,
         )
       }

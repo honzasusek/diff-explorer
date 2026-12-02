@@ -384,14 +384,20 @@ test('the head folds and unfolds every file at once; the button that would chang
     expect(await count()).toBe('0/4 folded')
     expect(await dim()).toEqual([false, true])
 
+    // On the terminal a file header is a band only while its hunks show.
+    const band = async () => (await ui.find({ key: 'fh:src-payments-client-ts' }))?.props.backgroundColor
+    if (surface === 'terminal') expect(await band()).toBe('text')
+
     await ui.press({ key: 'fold-all' })
     expect(await count()).toBe('4/4 folded')
     expect(await dim()).toEqual([true, false])
     expect(await ui.findAll({ type: 'Code' })).toHaveLength(0)
+    if (surface === 'terminal') expect(await band()).toBeUndefined()
 
     await ui.press({ key: 'unfold-all' })
     expect(await count()).toBe('0/4 folded')
     expect(await dim()).toEqual([false, true])
+    if (surface === 'terminal') expect(await band()).toBe('text')
     await ui.unmount()
   }
 })
