@@ -8,7 +8,7 @@ import { isWholeFileFresh } from '../core/basket/wholeFile.ts'
 import { readConfig } from '../core/config.ts'
 import type { Config } from '../core/config.ts'
 import { fileKey, hunkKey } from '../core/diff/layout.ts'
-import { hunkOfRef, promptWithRefs, refLabel, refTokenAt, refsInText, suggestRefs } from '../core/diff/refs.ts'
+import { hunkOfRef, promptWithRefs, refLabel, refsInText, suggestRefs } from '../core/diff/refs.ts'
 import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff/selection.ts'
 import { SECTION_ID, reviewSection } from '../core/prompt/reviewSection.ts'
 import type { ReviewSummary } from '../core/prompt/reviewSection.ts'
@@ -325,21 +325,17 @@ function paneActions($: EngineInterface): PaneActions {
   }
 }
 
-/** A press on a file's path: types the file into the prompt as a ref,
- * `#src/payments/client.ts`, at the cursor, so the next prompt carries its
- * changed lines as typed refs do. Where no prompt box takes the text (a
- * surface that draws its own, or a dialog holding the keys) or no token can
- * spell the path (a space in it), the file goes to the refs above the prompt
- * instead, which the next prompt carries the same way. */
+/** A press on a file's path: adds the file's changed lines to the refs
+ * above the prompt as one chip, as a hunk or a line range is added, and says
+ * so in a toast: `Added client.ts:40-83 to the refs`. `+file` is the one that
+ * adds the whole file, unchanged lines too. A file with no lines to quote (a
+ * binary one) says that instead. */
 async function refPath($: EngineInterface, file: DiffFile): Promise<void> {
   const ref = captureFile(file)
   if (ref === undefined) {
     $.ui.toast(`${file.path} has no lines to quote`)
     return
   }
-  const box = await $.prompt.read()
-  const token = refTokenAt(file.path, box.text, box.cursor)
-  if (token !== undefined && (await $.prompt.fill({ text: token, mode: 'insert' })).isFilled) return
   await addCaptured($, ref)
 }
 

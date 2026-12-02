@@ -131,7 +131,7 @@ export interface RowPiece {
 
 /** Splits rows from `wrapWords(text, ...)` where the stretch of `text` from
  * `start` to `end` begins and ends, so the pane can draw that stretch apart:
- * a file header's path, which a press puts in the prompt. wrapWords drops only
+ * a file header's path, which a press adds to the refs. wrapWords drops only
  * spaces, so each row's characters are found again in the text, in order.
  *
  * `markRows(["M src/a.ts", "+2 -1"], "M src/a.ts +2 -1", 6, 10)` is

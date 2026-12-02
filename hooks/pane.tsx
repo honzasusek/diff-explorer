@@ -55,8 +55,8 @@ export interface PaneActions {
   toggleView(): void
   /** The desktop pane's pick mode: draw this hunk (`src-a-ts:2`) a line per row, or none. */
   pick(key: string | null): void
-  /** A press on the path in a file's header: puts the file in the prompt as
-   * a ref, `#src/payments/client.ts`, at the cursor. */
+  /** A press on the path in a file's header: adds the file's changed lines
+   * to the refs above the prompt. */
   refPath(file: DiffFile): void
   /** The head's `fold all` (true) and `unfold all` (false): every file at once. */
   foldAll(folded: boolean): void
@@ -376,8 +376,8 @@ export function renderPane(
       const file = slot.file
       const isFolded = folded.has(file.id)
       // The header's rows, each split around the path, which is drawn in a
-      // Button of its own (one per row a long path is cut over) that puts the
-      // file in the prompt as a ref. The header is a band (BAND) only while
+      // Button of its own (one per row a long path is cut over) that adds the
+      // file's changed lines to the refs. The header is a band (BAND) only while
       // the file's hunks show under it; folded, or with nothing to show (a
       // binary file), it is plain bold words with dim buttons.
       const isBand = !isFolded && file.hunks.length > 0

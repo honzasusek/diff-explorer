@@ -1,6 +1,6 @@
 // Code Refs as text: the `code_ref` blocks a Prompt carries, the chip label,
-// the typed `#path:from-to` token, its typeahead and the one a press on a
-// path inserts, and where a ref sits in the Diff now.
+// the typed `#path:from-to` token and its typeahead, and where a ref sits
+// in the Diff now.
 //
 // Sample for the examples: the ref `new 41-42` of `src/payments/client.ts`,
 // rows 1 to 3 of its first hunk (one deleted line, two added).
@@ -152,21 +152,6 @@ export function refsInText(diff: Diff, text: string): { refs: CodeRef[]; errors:
     }
   }
   return { refs, errors };
-}
-
-/** What a press on a file's path puts in the prompt at the cursor: the path
- * as a `#path` token, which the sent prompt carries as the file's changed
- * lines (`refsInText`). A token starts after a space, so a space goes before
- * it when the cursor sits against a word, and one after it. With the draft
- * `explain` and the cursor at its end, src/payments/client.ts gives
- * ` #src/payments/client.ts `. Undefined for a path no token spells: a space,
- * `#` or `:` in it, or punctuation at its end, which refsInText would cut as
- * prose. */
-export function refTokenAt(path: string, draft: string, cursor: number): string | undefined {
-  if (!/^[^\s#:]+$/.test(path) || TRAILING_PUNCTUATION_RE.test(path)) return undefined;
-  const before = cursor > 0 && !/\s/.test(draft.charAt(cursor - 1)) ? " " : "";
-  const after = /\s/.test(draft.charAt(cursor)) ? "" : " ";
-  return `${before}#${path}${after}`;
 }
 
 /** Where a ref's first line sits now: its file and the hunk holding `start`

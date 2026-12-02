@@ -402,18 +402,7 @@ test('the head folds and unfolds every file at once; the button that would chang
   }
 })
 
-test('a press on the path types the file into the prompt as a #path ref; with no box to take it, the file joins the refs', async ($, on) => {
-  // Beneath the mod the test stands for the prompt box: it holds "explain",
-  // the cursor at its end, and takes a fill until the desktop, which draws a
-  // box of its own.
-  const fills: { text: string; mode: string }[] = []
-  let boxTakes = true
-  on('prompt.read', () => ({ value: { text: 'explain', cursor: 7 } }))
-  on('prompt.fill', (_, e) => {
-    fills.push({ text: e.text, mode: e.mode })
-
-    return boxTakes ? { isFilled: true } : { isFilled: false, refusal: 'no_composer' }
-  })
+test('a press on the path adds the file\'s changed lines to the refs as a chip, on the terminal and the desktop', async ($, on) => {
   const toasts: string[] = []
   await openSample($, on, { toasts })
 
@@ -423,17 +412,21 @@ test('a press on the path types the file into the prompt as a #path ref; with no
   // Bold on the header's band, not underlined.
   expect(path?.children).toEqual([{ type: 'Text', props: { bold: true, color: 'inverseText' }, children: ['src/payments/client.ts'] }])
   await terminal.press({ key: 'path:src-payments-client-ts:0' })
-  expect(fills).toEqual([{ text: ' #src/payments/client.ts ', mode: 'insert' }])
-  expect(toasts).toEqual([])
+  expect(toasts).toEqual(['Added client.ts:40-83 to the refs'])
+  await terminal.press({ key: 'path:src-payments-client-ts:0' })
+  expect(toasts[1]).toBe('client.ts:40-83 is already in the refs')
   await terminal.unmount()
 
-  boxTakes = false
   const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
   expect((await desktop.find({ key: 'path:src-payments-retry-ts' }))?.text).toBe('src/payments/retry.ts')
   await desktop.press({ key: 'path:src-payments-retry-ts' })
-  expect(fills[1]).toEqual({ text: ' #src/payments/retry.ts ', mode: 'insert' })
-  expect(toasts).toEqual(['Added retry.ts:1-3 to the refs'])
+  expect(toasts[2]).toBe('Added retry.ts:1-3 to the refs')
   await desktop.unmount()
+
+  // Both are chips in the band above the prompt.
+  const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect((await band.findAll({ type: 'Button' })).map(b => b.text).filter(text => text.includes('.ts'))).toEqual(['client.ts:40-83', 'retry.ts:1-3'])
+  await band.unmount()
 })
 
 test('the desktop draws each hunk as one text block with its numbers, and picks lines in a mode', async ($, on) => {

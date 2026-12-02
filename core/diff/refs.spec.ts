@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CLIENT, sampleDiff, sampleFile } from "../testing/sample.ts";
-import { hunkOfRef, matchFiles, parseRefToken, promptWithRefs, refLabel, refName, refTokenAt, refsInText, renderRefs, suggestRefs } from "./refs.ts";
+import { hunkOfRef, matchFiles, parseRefToken, promptWithRefs, refLabel, refName, refsInText, renderRefs, suggestRefs } from "./refs.ts";
 import { captureFile, captureRef, captureRows } from "./selection.ts";
 import type { CodeRef } from "../types.ts";
 
@@ -85,22 +85,6 @@ test("refsInText picks the #path:from-to tokens of a prompt, once each, and repo
   assert.deepEqual(found.refs.map((r) => r.id), ["src/payments/client.ts:new:41-43", "src/payments/retry.ts:new:1-3"]);
   assert.deepEqual(found.errors, ["No file in the diff matches nope.ts"]);
   assert.deepEqual(refsInText(diff, "no refs here, a#b neither"), { refs: [], errors: [] });
-});
-
-test("refTokenAt spaces the #path token from the words beside the cursor, and the sent prompt reads it back", () => {
-  const path = "src/payments/client.ts";
-  assert.equal(refTokenAt(path, "", 0), "#src/payments/client.ts ");
-  assert.equal(refTokenAt(path, "explain", 7), " #src/payments/client.ts ");
-  assert.equal(refTokenAt(path, "explain ", 8), "#src/payments/client.ts ");
-  assert.equal(refTokenAt(path, "explain  please", 8), "#src/payments/client.ts");
-  assert.equal(refTokenAt(path, "explainplease", 7), " #src/payments/client.ts ");
-  const draft = "explain";
-  const text = draft + (refTokenAt(path, draft, draft.length) ?? "") + "please";
-  assert.deepEqual(
-    refsInText(diff, text).refs.map((r) => r.file),
-    [path],
-  );
-  for (const odd of ["docs/My Notes.md", "a#b.ts", "c:d.ts", "notes(1)", "end."]) assert.equal(refTokenAt(odd, "", 0), undefined, odd);
 });
 
 test("a sent prompt puts the lead-in between the words and the blocks", () => {
