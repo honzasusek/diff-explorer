@@ -7,7 +7,7 @@ import { renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { splitHunk } from '../core/diff/split.ts'
 import { highlightLine, languageOf } from '../core/diff/highlight.ts'
 import type { Language, LineState, Piece, TokenKind } from '../core/diff/highlight.ts'
-import { fileHeader, fileNameAt, foldLabel, headLine, plural, statusLine } from './pane.tsx'
+import { fileHeader, fileNameAt, foldLabel, foldState, headLine, plural, statusLine } from './pane.tsx'
 import type { PaneActions } from './pane.tsx'
 import { diffCache } from './state.ts'
 
@@ -204,7 +204,9 @@ export function renderRichPane(
   const diff = info !== null && cached !== null && cached.key === info.key ? cached.diff : null
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
   const foldable = diff === null ? [] : diff.files.filter(file => file.hunks.length > 0)
-  const foldedCount = `${foldable.filter(file => folded.has(file.id)).length}/${foldable.length} folded`
+  const foldedNow = foldable.filter(file => folded.has(file.id)).length
+  const foldedCount = `${foldedNow}/${foldable.length} folded`
+  const { canFold, canUnfold } = foldState(foldedNow, foldable.length)
 
   /** A piece in its colour: a nested Text, or the bare string when plain. */
   const paint = (piece: Piece) => {
@@ -446,13 +448,39 @@ export function renderRichPane(
 
   return (
     <Box flexDirection="column">
-      <Box flexDirection="row" gap={2} flexWrap="wrap">
-        <Box flexGrow={1} flexShrink={1}>
-          <Text weight="semibold">{headLine(current)}</Text>
-        </Box>
-        {diff !== null && <Text dimColor>{foldedCount}</Text>}
-        <Button key="view" plain label={`side-by-side: ${view === 'split' ? 'on' : 'off'}`} onPress={() => actions.toggleView()} />
-        <Button key="commits" plain label={`auto-commit: ${current.commits ? 'on' : 'off'}`} onPress={() => actions.toggleCommits()} />
+      {/* As the terminal's head: the target, then each item after a divider,
+          `| 1/3 folded | fold all | unfold all | side-by-side: off | auto-commit: on`;
+          the fold items wait for the diff. A row too narrow wraps between items. */}
+      <Box flexDirection="row" columnGap={2} rowGap={1} flexWrap="wrap" alignItems="center">
+        <Text weight="semibold">{headLine(current)}</Text>
+        {[
+          ...(diff !== null ? [{ key: 'count', item: <Text dimColor>{foldedCount}</Text> }] : []),
+          ...(foldable.length > 0
+            ? [
+                {
+                  key: 'fold-all',
+                  item: <Button key="fold-all" plain dimColor={!canFold} label="fold all" onPress={() => actions.foldAll(true)} />,
+                },
+                {
+                  key: 'unfold-all',
+                  item: <Button key="unfold-all" plain dimColor={!canUnfold} label="unfold all" onPress={() => actions.foldAll(false)} />,
+                },
+              ]
+            : []),
+          {
+            key: 'view',
+            item: <Button key="view" plain label={`side-by-side: ${view === 'split' ? 'on' : 'off'}`} onPress={() => actions.toggleView()} />,
+          },
+          {
+            key: 'commits',
+            item: <Button key="commits" plain label={`auto-commit: ${current.commits ? 'on' : 'off'}`} onPress={() => actions.toggleCommits()} />,
+          },
+        ].map(({ key, item }) => (
+          <Box key={`head:${key}`} flexDirection="row" columnGap={2} alignItems="center">
+            <Text dimColor>|</Text>
+            {item}
+          </Box>
+        ))}
       </Box>
       <Text dimColor>{statusLine(current)}</Text>
       {current.phase === 'open' && diff === null && <Text dimColor>Loading the diff…</Text>}

@@ -191,7 +191,7 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   await ui.press({ key: 'fold:big-ts' })
   expect((await ui.find({ type: 'Button', key: 'fold:big-ts' }))?.text).toBe('fold')
   // Diff rows: the file header 0, then hunks of 601 rows at 1, 602 and 1203,
-  // 1804 in all. The head takes 3 of the 20 body rows (its text, the switches
+  // 1804 in all. The head takes 3 of the 20 body rows (its text, the buttons
   // under it, the status line), so the window shows 17: the file header, the
   // first hunk's header and its first 15 lines, drawn as a hunk of their own.
   // That slice runs on unseen to line 100, the first as wide as the hunk's
@@ -221,7 +221,7 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   expect(await codes()).toEqual(['@@ -2000,0 +2583,17 @@'])
   await scroll(-21)
   expect(await codes()).toEqual(['@@ -1,0 +1,100 @@'])
-  // The head stays drawn at the top all along, its fold count and switches with it.
+  // The head stays drawn at the top all along, its fold count and buttons with it.
   expect(await ui.find({ type: 'Text', text: '0/1 folded' })).toBeDefined()
   expect((await ui.find({ type: 'Button', key: 'view' }))?.text).toBe('side-by-side: off')
 
@@ -369,6 +369,27 @@ test('the pane adds a hunk, a file, and a gutter range on the second press', asy
   await ui.press({ key: 'hunk+:src-payments-client-ts:1' })
   expect(toasts[3]).toBe('client.ts:81-83 is already in the refs')
   await ui.unmount()
+})
+
+test('the head folds and unfolds every file at once; the button that would change nothing is dim', async ($, on) => {
+  await openSample($, on)
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    const count = async () => (await ui.find({ type: 'Text', text: /folded$/ }))?.text
+    const dim = async () => [(await ui.find({ key: 'fold-all' }))?.props.dimColor, (await ui.find({ key: 'unfold-all' }))?.props.dimColor]
+    expect(await count()).toBe('0/4 folded')
+    expect(await dim()).toEqual([false, true])
+
+    await ui.press({ key: 'fold-all' })
+    expect(await count()).toBe('4/4 folded')
+    expect(await dim()).toEqual([true, false])
+    expect(await ui.findAll({ type: 'Code' })).toHaveLength(0)
+
+    await ui.press({ key: 'unfold-all' })
+    expect(await count()).toBe('0/4 folded')
+    expect(await dim()).toEqual([false, true])
+    await ui.unmount()
+  }
 })
 
 test('a press on the file name copies it: the surface copies on the terminal, pbcopy where it cannot', async ($, on) => {
@@ -901,13 +922,17 @@ test('a narrow pane wraps long lines: each gutter button is as tall as its line,
     expect(await height(0)).toBe(2)
     expect(await height(3)).toBe(2)
     expect(await height(4)).toBe(1)
-    // The switches move under the head, which keeps the fold count beside it
-    // and breaks in the 19 cells left; the file header breaks beside its buttons.
+    // The buttons move under the head, packed into rows of 30 cells with a
+    // divider between two on a row. The head keeps the fold count beside it,
+    // after a divider, and breaks in the 17 cells left; the file header
+    // breaks beside its buttons.
     expect(await ui.find({ type: 'Text', text: '0/4 folded' })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^working tree ·$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^head000 →$/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^origin\/HEAD$/ })).toBeDefined()
     expect(await ui.find({ key: 'view' })).toBeDefined()
+    const buttonRows = await Promise.all([0, 1, 2, 3].map(async i => (await ui.find({ key: `buttons:${i}` }))?.text))
+    expect(buttonRows).toEqual(['fold all|unfold all', 'side-by-side: off', 'auto-commit: on', undefined])
     expect(await ui.find({ type: 'Box', text: /^src\/payments\/client$/ })).toBeDefined()
     expect(await ui.find({ type: 'Box', text: /^\.ts {2}\+3 −1$/ })).toBeDefined()
     // The file name is cut over two rows, so each half is a Button of its own.

@@ -323,6 +323,10 @@ function paneActions($: EngineInterface): PaneActions {
     addFile: (file: DiffFile) => void addWholeFile($, file).catch(log('+file')),
     pick: (key: string | null) => void update($, picking, () => key).catch(log('pick lines')),
     copyName: (file: DiffFile, surface: RenderSurface) => void copyName($, file, surface).catch(log('copy name')),
+    foldAll: (folded: boolean) =>
+      void update($, review, r => (r === null || r.files === null ? r : { ...r, files: r.files.map(f => ({ ...f, folded })) })).catch(
+        log(folded ? 'fold all' : 'unfold all'),
+      ),
   }
 }
 

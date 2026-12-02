@@ -11,6 +11,7 @@ A Claude Code mod that opens a pull request's or a branch's diff in a pane besid
 - When Claude edits a file of the checkout the pane refreshes: the file gets a dirty dot, and a chip whose lines changed reads `(stale)`. `/diff-revert <path>` restores a file to its committed version after a confirmation.
 - The pane's head row has an `auto-commit` switch. Off, a `git commit` Claude runs is refused with the reason. It starts off for a pull request, whose branch is someone else's, and on for your own tree or branch, and is remembered per repository. Pushing and opening pull requests are never allowed unasked, whatever the switch says.
 - Beside it, `side-by-side` draws each hunk with the old file on the left and the new on the right, every change level with what it replaced. The choice is remembered for every repository and session.
+- `fold all` and `unfold all` in the head fold or open every file at once. The one that would change nothing is drawn dim. The head's items are divided by `|`: `working tree · a1b2c3d → main | 1/3 folded | fold all | unfold all | side-by-side: off | auto-commit: on`.
 
 - In the desktop app each hunk is drawn as one block of monospaced text with its line numbers written into every line, so they stay level with the code, and added and removed lines are tinted. TypeScript, JavaScript and JSON files get syntax colours from the mod's own highlighter: keywords, strings, numbers and comments, and keys in JSON. The app takes at most 100,000 characters per drawing and each coloured stretch costs some, so on a very large diff only the hunks at the top are coloured and the rest stay plain. To pick lines there, press `pick lines` on a hunk: it is drawn a line per row, and two presses on line numbers add the range.
 
@@ -40,7 +41,7 @@ Requirements: git; the GitHub CLI `gh`, logged in, for pull requests; Claude Cod
 | `/diff-refs` | List the refs waiting for the next prompt; `/diff-refs clear` empties them. |
 | `/diff-revert <path>` | Restore a file Claude edited to its committed version, after a confirmation. |
 
-The pane scrolls with the wheel, or with the arrow keys and PageUp/PageDown once it has the keyboard (click it, or `ctrl+x tab`). In the terminal the head stays at the top while the diff scrolls under it, so the target, how many files are folded (`1/3 folded`) and both switches are always in view. Home and End jump to the diff's start and end. A chip press scrolls the pane to its lines; its `[x]` drops it.
+The pane scrolls with the wheel, or with the arrow keys and PageUp/PageDown once it has the keyboard (click it, or `ctrl+x tab`). In the terminal the head stays at the top while the diff scrolls under it, so the target, how many files are folded (`1/3 folded`), the fold buttons and both switches are always in view. Home and End jump to the diff's start and end. A chip press scrolls the pane to its lines; its `[x]` drops it.
 
 ## Options
 

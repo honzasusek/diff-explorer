@@ -12,9 +12,9 @@ import type { SplitBlock } from '../core/diff/split.ts'
 import { codeRows, markRows, wrapWords } from '../core/diff/wrap.ts'
 import { diffCache, paneWindow } from './state.ts'
 
-// The diff pane. Top to bottom: a head line with two switches, the
-// side-by-side view and auto-commit (whether Claude may commit in this
-// checkout), a status line, then every file's header and its hunks, each
+// The diff pane. Top to bottom: a head line with the fold count, fold all
+// and unfold all, and two switches, the side-by-side view and auto-commit
+// (whether Claude may commit in this checkout), a status line, then every file's header and its hunks, each
 // hunk a diff Code under a header, with a column of line-number buttons
 // beside the Code: the gutter, where two presses pick a range. Side by side,
 // a hunk is drawn as blocks (core/diff/split.ts), each side of a block its
@@ -58,6 +58,8 @@ export interface PaneActions {
   /** A press on the file name in a file's header: puts the name on the
    * clipboard of the surface pressed on. */
   copyName(file: DiffFile, surface: RenderSurface): void
+  /** The head's `fold all` (true) and `unfold all` (false): every file at once. */
+  foldAll(folded: boolean): void
 }
 
 /** Lines a hunk's slice may run on under the window to reach a line number
@@ -65,8 +67,38 @@ export interface PaneActions {
  * keep a drawing far under the engine's 100,000 characters. */
 const WIDE_REACH = 500
 
-/** Cells the head's text keeps beside the switches before they move under it. */
+/** Cells the head's text keeps beside its buttons before they move under it. */
 const HEAD_ROOM = 20
+
+/** Cells between two of the head's items: a space, the `|` divider, a space. */
+const DIVIDER = 3
+
+/** The head's buttons, packed into rows of `width` cells with a divider
+ * between two on a row: at 30 cells, `['fold all', 'unfold all',
+ * 'side-by-side: off']` packs as `[['fold all', 'unfold all'],
+ * ['side-by-side: off']]`. A label wider than a row gets a row of its own. */
+export function packItems<T extends { label: string }>(items: readonly T[], width: number): T[][] {
+  const rows: T[][] = []
+  let used = 0
+  for (const item of items) {
+    const row = rows[rows.length - 1]
+    if (row !== undefined && used + DIVIDER + item.label.length <= width) {
+      row.push(item)
+      used += DIVIDER + item.label.length
+    } else {
+      rows.push([item])
+      used = item.label.length
+    }
+  }
+
+  return rows
+}
+
+/** What fold all and unfold all would change: a button that would change
+ * nothing is drawn dim. */
+export function foldState(folded: number, foldable: number): { canFold: boolean; canUnfold: boolean } {
+  return { canFold: folded < foldable, canUnfold: folded > 0 }
+}
 
 const BADGES: Record<ReviewFile['status'], string> = {
   added: 'A',
@@ -283,16 +315,30 @@ export function renderPane(
   // Of the files that have hunks to fold, how many are folded: `1/3 folded`.
   // Empty until the diff has loaded.
   const foldable = diff === null ? [] : diff.files.filter(file => file.hunks.length > 0)
-  const foldedCount = diff === null ? '' : `${foldable.filter(file => folded.has(file.id)).length}/${foldable.length} folded`
-  // The cells the fold count takes after the head, its gap included.
-  const countCells = foldedCount === '' ? 0 : foldedCount.length + 1
-  // The switches sit beside the head and its fold count while the head keeps
-  // HEAD_ROOM cells; in a narrower pane they move under it, on one row or,
-  // narrower still, two. The fold count stays beside the head either way.
-  const switchCells = beside(viewLabel, switchLabel) - 1
-  const switchesBeside = columns - switchCells - 1 - countCells >= HEAD_ROOM
-  const switchRows = switchesBeside ? 0 : switchCells <= columns ? 1 : 2
-  const headRows = wrapWords(head, (switchesBeside ? columns - switchCells - 1 : columns) - countCells)
+  const foldedNow = foldable.filter(file => folded.has(file.id)).length
+  const foldedCount = diff === null ? '' : `${foldedNow}/${foldable.length} folded`
+  // The head reads `working tree · a1b2c3d → main | 1/3 folded | fold all |
+  // unfold all | side-by-side: off | auto-commit: on`, a divider between two
+  // items. The buttons sit on the head's row while its text keeps HEAD_ROOM
+  // cells; in a narrower pane they move under it, packed into as many rows
+  // as they need. The fold count stays beside the head either way. The fold
+  // buttons wait for the diff, which says what there is to fold.
+  const { canFold, canUnfold } = foldState(foldedNow, foldable.length)
+  const buttons = [
+    ...(foldable.length > 0
+      ? [
+          { key: 'fold-all', label: 'fold all', dim: !canFold, press: () => actions.foldAll(true) },
+          { key: 'unfold-all', label: 'unfold all', dim: !canUnfold, press: () => actions.foldAll(false) },
+        ]
+      : []),
+    { key: 'view', label: viewLabel, dim: false, press: () => actions.toggleView() },
+    { key: 'commits', label: switchLabel, dim: false, press: () => actions.toggleCommits() },
+  ]
+  const countCells = foldedCount === '' ? 0 : DIVIDER + foldedCount.length
+  const buttonCells = buttons.reduce((cells, button) => cells + DIVIDER + button.label.length, 0)
+  const buttonsBeside = columns - countCells - buttonCells >= HEAD_ROOM
+  const buttonRows = buttonsBeside ? [] : packItems(buttons, columns)
+  const headRows = wrapWords(head, columns - countCells - (buttonsBeside ? buttonCells : 0))
   const statusRows = wrapWords(statusLine(current), columns)
 
   const sections = []
@@ -300,7 +346,7 @@ export function renderPane(
   // The diff's room under the head, at least a row, and the window over it:
   // `offset` is `top` kept inside the diff, `shown` the rows the window takes,
   // fewer than the room when the whole diff fits.
-  const windowRows = Math.max(1, e.props.scroll.bodyRows - headRows.length - switchRows - statusRows.length - (loading ? 1 : 0))
+  const windowRows = Math.max(1, e.props.scroll.bodyRows - headRows.length - buttonRows.length - statusRows.length - (loading ? 1 : 0))
   let offset = 0
   let shown = 0
   // One blank row under the window while the diff is longer than it, so the
@@ -320,7 +366,7 @@ export function renderPane(
     // at most the head's rows: the terminal drops a drawing pushed above the
     // screen's first row, and the head's rows are known to be on screen.
     const end = offset + windowRows
-    const lift = headRows.length + switchRows + statusRows.length
+    const lift = headRows.length + buttonRows.length + statusRows.length
     for (const slot of layout.files) {
       if (slot.top + slot.rows <= offset) continue
       if (slot.top >= end) break
@@ -521,12 +567,19 @@ export function renderPane(
     }
   }
 
-  const switches = [
-    <Button key="view" plain label={viewLabel} onPress={() => actions.toggleView()} />,
-    <Button key="commits" plain label={switchLabel} onPress={() => actions.toggleCommits()} />,
-  ]
+  const divider = (key: string) => (
+    <Text key={`|${key}`} dimColor>
+      |
+    </Text>
+  )
+  // Each button with the divider before it, but for the first on a row.
+  const drawButtons = (row: typeof buttons, first: boolean) =>
+    row.flatMap((button, i) => [
+      ...(i > 0 || !first ? [divider(button.key)] : []),
+      <Button key={button.key} plain dimColor={button.dim} label={button.label} onPress={button.press} />,
+    ])
   const headText = (
-    <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+    <Box flexDirection="column" flexShrink={1}>
       {headRows.map((row, i) => (
         <Text key={`head:${i}`} bold wrap="truncate-end">
           {row}
@@ -534,20 +587,20 @@ export function renderPane(
       ))}
     </Box>
   )
-  const count = foldedCount !== '' && <Text dimColor>{foldedCount}</Text>
 
   return (
     <Box flexDirection="column">
       <Box flexDirection="row" gap={1}>
         {headText}
-        {count}
-        {switchesBeside && switches}
+        {foldedCount !== '' && divider('count')}
+        {foldedCount !== '' && <Text dimColor>{foldedCount}</Text>}
+        {buttonsBeside && drawButtons(buttons, false)}
       </Box>
-      {!switchesBeside && (
-        <Box flexDirection={switchRows === 1 ? 'row' : 'column'} gap={switchRows === 1 ? 1 : 0}>
-          {switches}
+      {buttonRows.map((row, i) => (
+        <Box key={`buttons:${i}`} flexDirection="row" gap={1}>
+          {drawButtons(row, true)}
         </Box>
-      )}
+      ))}
       {statusRows.map((row, i) => (
         <Text key={`status:${i}`} dimColor wrap="truncate-end">
           {row}
