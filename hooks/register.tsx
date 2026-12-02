@@ -297,11 +297,6 @@ function bandActions($: EngineInterface): BandActions {
   return {
     show: ref => void showRef($, ref).catch(log('chip')),
     remove: id => void update($, basket, b => basketReducer(b, { type: 'remove', id })).catch(log('[x]')),
-    addSelection: () =>
-      void openDiff($)
-        .then(diff => runAdd($, diff, ref => addRef($, ref)))
-        .then(text => $.ui.toast(text))
-        .catch(log('[add selection]')),
     clear: () => void update($, basket, () => []).catch(log('[clear]')),
   }
 }

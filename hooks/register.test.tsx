@@ -581,7 +581,7 @@ test('/diff-ref adds a typed range; /diff-refs lists the basket and clears it', 
   expect(await run($, 'diff-refs', 'x')).toBe('Usage: /diff-refs [clear]')
 })
 
-test('the band shows the basket as chips; a chip scrolls, [x], [add selection] and [clear] act on it', async ($, on) => {
+test('the band shows the basket as chips; a chip scrolls, [x] and [clear] act on it', async ($, on) => {
   const toasts: string[] = []
   const logged: string[] = []
   on('ui.log', (_, e) => {
@@ -589,10 +589,11 @@ test('the band shows the basket as chips; a chip scrolls, [x], [add selection] a
 
     return { value: undefined }
   })
-  await openSample($, on, { selected: { text: '  return fn();' }, toasts })
+  await openSample($, on, { toasts })
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /^refs: none$/ })).toBeDefined()
   expect(await ui.find({ key: 'clear-refs' })).toBeUndefined()
+  expect(await ui.find({ key: 'add-selection' })).toBeUndefined()
 
   await run($, 'diff-ref', 'client.ts:82')
   await ui.redraw()
@@ -603,8 +604,8 @@ test('the band shows the basket as chips; a chip scrolls, [x], [add selection] a
   await ui.press({ key: chip })
   expect(logged.some(line => line.includes('could not scroll to hunk:src-payments-client-ts:1'))).toBe(true)
 
-  await ui.press({ key: 'add-selection' })
-  expect(toasts).toContain('Added retry.ts:2.')
+  await run($, 'diff-ref', 'retry.ts:2')
+  await ui.redraw()
   expect(await ui.find({ key: 'ref:src/payments/retry.ts:new:2-2' })).toBeDefined()
   await ui.press({ key: 'drop:src/payments/client.ts:new:82-82' })
   expect(await ui.find({ key: chip })).toBeUndefined()

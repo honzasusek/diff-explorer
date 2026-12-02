@@ -30,13 +30,13 @@ The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff 
 │ It is safe only for idempotent requests… │ ▌    43 +  }                                 │
 │                                          │       44 +  return res.json();               │
 ├──────────────────────────────────────────┤   src/payments/retry.ts   A +88  −0  [+file] │
-│ refs: client.ts:41-43 [x]   [add selection]                                             │
+│ refs: client.ts:41-43 [x]                                                               │
 │ > add a max of 3 attempts_               │                                              │
 └──────────────────────────────────────────┴──────────────────────────────────────────────┘
 ```
 
 1. **Read.** The wheel scrolls the pane; `ctrl+x tab` or a click gives it the keyboard, then arrows, PageUp and PageDown scroll it. Each File Change has a header with status, counts and a fold toggle; files over a size threshold start folded. The transcript stays the normal Claude Code transcript.
-2. **Select.** Three ways, detailed in 4.5: drag across lines in the pane (ordinary terminal text selection) and press `[add selection]` or type `/diff-add`; click a first and a last line number in the gutter; or type `#client.ts:41-43` in the prompt, with typeahead after `#`. `[+hunk]` and `[+file]` take a whole Hunk or File Change. Each Code Ref appears as a chip in the band above the prompt; `[x]` drops it; pressing a chip scrolls the pane to its lines.
+2. **Select.** Three ways, detailed in 4.5: drag across lines in the pane (ordinary terminal text selection) and type `/diff-add`; click a first and a last line number in the gutter; or type `#client.ts:41-43` in the prompt, with typeahead after `#`. `[+hunk]` and `[+file]` take a whole Hunk or File Change. Each Code Ref appears as a chip in the band above the prompt; `[x]` drops it; pressing a chip scrolls the pane to its lines.
 3. **Ask.** Type in the normal prompt and press Enter. The mod appends the Basket as `code_ref` blocks to the message, so Claude sees the quoted lines with numbers and markers. The Basket empties after sending. The reply, tool calls, permission prompts and cost are Claude Code's own.
 4. **Edit.** Ask for a change; Claude's Edit asks for permission as it always does. After each Edit or Write the Diff is recomputed, the file gets a dirty marker in the pane, and any chip whose lines no longer match is marked stale. `/diff-revert <path>` restores a Dirty File after a confirmation.
 5. **Come back.** `claude --resume` brings the Conversation back. `/diff-explore` with no argument reopens the last target opened in this repository and recomputes the Diff; a new process cannot tell a resume from a fresh start, so the pane does not open unasked.
@@ -139,7 +139,7 @@ A `new`-side ref holds add and context lines numbered on the new Side; an `old`-
 | `runner.ts` | `Runner` over `$.process.run` | `cwd` from `$.session.cwd()`, `timeoutMs` for fetches, mapping of exit codes to Workspace errors |
 | `commands.ts` | `runAdd`, `runRef`, `runRefs`: the words of `/diff-add`, `/diff-ref` and `/diff-refs`, over the open Diff and a basket port the hook passes in | argument parsing and the transcript wording; the atoms stay in `register.tsx` (validator rule), as does `/diff-explore` |
 | `pane.tsx` | `renderPane($, e, review, actions)`, called by the `ui.render` hook for `{ component: 'Pane', requestId: 'explore' }` in `register.tsx` | the tree in 4.5 over `core/diff/layout.ts`; the pane's own scroll window (`top`) over `bodyRows`; the 100,000-character budget per drawing; presses go back through `actions` (`toggleFold`, `pressGutter`, `addHunk`, `addFile`) so the file only draws |
-| `band.tsx` | `ui.render` for `{ component: 'AbovePrompt' }` | chips, `[add selection]`, `[clear]`; `next(e)` when there is nothing to show |
+| `band.tsx` | `ui.render` for `{ component: 'AbovePrompt' }` | chips, `[clear]`; `next(e)` when there is nothing to show |
 | `types/index.d.ts` | the `PluginState` contract | |
 
 Events, each a one-line hook over a core call:
@@ -150,7 +150,7 @@ Events, each a one-line hook over a core call:
 | `command.run` | each command | 4.6 |
 | `ui.render` | `Pane`, `requestId: 'explore'` | draws the pane |
 | `ui.render` | `AbovePrompt` | draws the Basket band |
-| `ui.press` | handled by `onPress` closures | `[+file]`, `[+hunk]`, gutter numbers, chips, `[x]`, `[add selection]` |
+| `ui.press` | handled by `onPress` closures | `[+file]`, `[+hunk]`, gutter numbers, chips, `[x]` |
 | `prompt.autocomplete` | `token: /^#/` | `suggestRefs` over the current Diff |
 | `prompt.submit` | | appends a lead-in ("Selected in the diff pane, the lines this request is about:") and `renderRefs` of the Basket and of the `#path:from-to` tokens in the text to `e.text`, then clears the Basket once `next` resolves without a drop; a slash command's line and a hidden prompt pass untouched. The lead-in and the matching sentence in the `prompt.compose` section make the selected lines the scope of a request unless it names a wider one: "change all mentions of X" with a ref changes them in those lines, not across the repository |
 | `prompt.compose` | | appends one `session` section (`core/prompt/reviewSection.ts`): the target and title, head against base, the base commit for `git diff`, the file list as paths and statuses, how `code_ref` blocks are formatted, never commit or push. No counts or dirty marks: the engine renders the prompt every turn and a changed section loses the prompt cache, so the text holds still across Edits |
@@ -176,7 +176,7 @@ Selection, from the reviewer's side:
 
 | Gesture | Result |
 |---|---|
-| drag across lines in the pane, then `[add selection]` or `/diff-add` | `$.ui.selection()` gives the copied text; `locateText` maps it to lines; `captureRef` adds a chip. `Ambiguous` shows a toast naming the candidates and asks for `/diff-ref` |
+| drag across lines in the pane, then `/diff-add` | `$.ui.selection()` gives the copied text; `locateText` maps it to lines; `captureRef` adds a chip. `Ambiguous` shows a toast naming the candidates and asks for `/diff-ref` |
 | click a line number, then another | first press sets `anchor`, second press `extend`s and captures at once; pressing the anchor again clears. No shift-click and no drag ranges: presses carry no modifiers |
 | `[+hunk]`, `[+file]` | one press |
 | `#cli` in the prompt | typeahead offers `#src/payments/client.ts`, then `#src/payments/client.ts:40-43` per hunk; `#client.ts:41-43` typed by hand also works; `prompt.submit` appends the token's `code_ref` block after the prompt, the token staying as written so the sentence still reads |
