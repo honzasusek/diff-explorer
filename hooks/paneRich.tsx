@@ -424,7 +424,7 @@ export function renderRichPane(
               {pathSplit(fileHeader(file), pathAt(file)).map((part, i) =>
                 i === 1 ? (
                   <Button key={`path:${file.id}`} plain onPress={() => actions.refPath(file)}>
-                    <Text weight="semibold" underline>
+                    <Text weight="semibold">
                       {part}
                     </Text>
                   </Button>

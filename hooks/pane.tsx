@@ -131,8 +131,7 @@ export function fileHeader(f: DiffFile): string {
  * fill. */
 const BAND = { fill: 'text', words: 'inverseText', buttons: 'subtle' } as const
 
-/** Where the path sits in `fileHeader(f)`, which the pane underlines and
- * makes pressable: for `M src/a.ts  +2 −1`, from 2 to 10. The header opens
+/** Where the path sits in `fileHeader(f)`, which the pane makes pressable: for `M src/a.ts  +2 −1`, from 2 to 10. The header opens
  * with the one-letter badge and a space, then the path. */
 export function pathAt(f: DiffFile): { start: number; end: number } {
   return { start: 2, end: 2 + f.path.length }
@@ -373,9 +372,9 @@ export function renderPane(
       if (slot.top >= end) break
       const file = slot.file
       const isFolded = folded.has(file.id)
-      // The header's rows, each split around the path, which is drawn
-      // underlined in a Button of its own (one per row a long path is cut
-      // over) that puts the file in the prompt as a ref.
+      // The header's rows, each split around the path, which is drawn in a
+      // Button of its own (one per row a long path is cut over) that puts the
+      // file in the prompt as a ref.
       const header = fileHeader(file)
       const path = pathAt(file)
       const firstRow = Math.max(0, offset - slot.top)
@@ -390,7 +389,7 @@ export function renderPane(
                   {pieces.map((piece, j) =>
                     piece.marked ? (
                       <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={() => actions.refPath(file)}>
-                        <Text bold underline color={BAND.words}>
+                        <Text bold color={BAND.words}>
                           {piece.text}
                         </Text>
                       </Button>

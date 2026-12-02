@@ -409,7 +409,8 @@ test('a press on the path types the file into the prompt as a #path ref; with no
   const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const path = await terminal.find({ key: 'path:src-payments-client-ts:0' })
   expect(path?.text).toBe('src/payments/client.ts')
-  expect(path?.children).toMatchObject([{ props: { bold: true, underline: true } }])
+  // Bold on the header's band, not underlined.
+  expect(path?.children).toEqual([{ type: 'Text', props: { bold: true, color: 'inverseText' }, children: ['src/payments/client.ts'] }])
   await terminal.press({ key: 'path:src-payments-client-ts:0' })
   expect(fills).toEqual([{ text: ' #src/payments/client.ts ', mode: 'insert' }])
   expect(toasts).toEqual([])
