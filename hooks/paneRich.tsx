@@ -7,7 +7,7 @@ import { renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { splitHunk } from '../core/diff/split.ts'
 import { highlightLine, languageOf } from '../core/diff/highlight.ts'
 import type { Language, LineState, Piece, TokenKind } from '../core/diff/highlight.ts'
-import { fileHeader, fileNameAt, foldLabel, foldState, headLine, plural, statusLine } from './pane.tsx'
+import { fileHeader, foldLabel, foldState, headLine, pathAt, plural, statusLine } from './pane.tsx'
 import type { PaneActions } from './pane.tsx'
 import { diffCache } from './state.ts'
 
@@ -135,10 +135,10 @@ const TINT: Record<DiffLine['type'], string | undefined> = {
  * the theme, so a dark theme's light text would barely show on them. */
 const INK = '#1f2328'
 
-/** A file header cut around its file name, which the pane draws apart:
- * `nameSplit("M src/a.ts  +2 −1", { start: 6, end: 10 })` is
- * `["M src/", "a.ts", "  +2 −1"]`. */
-function nameSplit(header: string, at: { start: number; end: number }): [string, string, string] {
+/** A file header cut around its path, which the pane draws apart:
+ * `pathSplit("M src/a.ts  +2 −1", { start: 2, end: 10 })` is
+ * `["M ", "src/a.ts", "  +2 −1"]`. */
+function pathSplit(header: string, at: { start: number; end: number }): [string, string, string] {
   return [header.slice(0, at.start), header.slice(at.start, at.end), header.slice(at.end)]
 }
 
@@ -421,9 +421,9 @@ export function renderRichPane(
         <Box key={`f${f}`} flexDirection="column" marginTop={1}>
           <Box flexDirection="row" gap={2}>
             <Box flexGrow={1} flexShrink={1} flexDirection="row" flexWrap="wrap">
-              {nameSplit(fileHeader(file), fileNameAt(file)).map((part, i) =>
+              {pathSplit(fileHeader(file), pathAt(file)).map((part, i) =>
                 i === 1 ? (
-                  <Button key={`name:${file.id}`} plain onPress={press => actions.copyName(file, press.surface)}>
+                  <Button key={`path:${file.id}`} plain onPress={press => actions.copyPath(file, press.surface)}>
                     <Text weight="semibold" underline>
                       {part}
                     </Text>

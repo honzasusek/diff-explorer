@@ -22,7 +22,7 @@ import { renderBand } from './band.tsx'
 import type { BandActions } from './band.tsx'
 import { runAdd, runRef, runRefs, runRevert } from './commands.ts'
 import type { Outcome } from './commands.ts'
-import { fileName, plural, renderPane } from './pane.tsx'
+import { plural, renderPane } from './pane.tsx'
 import { renderRichPane } from './paneRich.tsx'
 import type { PaneActions } from './pane.tsx'
 import { engineRunner } from './runner.ts'
@@ -322,7 +322,7 @@ function paneActions($: EngineInterface): PaneActions {
     addHunk: (file: DiffFile, index: number) => void addCaptured($, captureHunk(file, index)).catch(log('+hunk')),
     addFile: (file: DiffFile) => void addWholeFile($, file).catch(log('+file')),
     pick: (key: string | null) => void update($, picking, () => key).catch(log('pick lines')),
-    copyName: (file: DiffFile, surface: RenderSurface) => void copyName($, file, surface).catch(log('copy name')),
+    copyPath: (file: DiffFile, surface: RenderSurface) => void copyPath($, file, surface).catch(log('copy path')),
     foldAll: (folded: boolean) =>
       void update($, review, r => (r === null || r.files === null ? r : { ...r, files: r.files.map(f => ({ ...f, folded })) })).catch(
         log(folded ? 'fold all' : 'unfold all'),
@@ -330,19 +330,19 @@ function paneActions($: EngineInterface): PaneActions {
   }
 }
 
-/** Puts a file's name on the clipboard of the surface pressed on, and says
- * so in a toast: `client.ts` for `src/payments/client.ts`. The engine copies
- * only on the terminal so far, so where it could not, the name goes to the
- * host's own clipboard tool (pbcopy on a Mac) instead: the desktop app runs
- * on that host. */
-async function copyName($: EngineInterface, file: DiffFile, surface: RenderSurface): Promise<void> {
-  const name = fileName(file.path)
-  const copied = await $.ui.copy({ text: name, surface })
-  if (copied.isCopied || (copied.reason !== 'refused' && (await copiedOnHost($, name)))) {
-    $.ui.toast(`Copied ${name}`)
+/** Puts a file's whole path, as the header shows it, on the clipboard of
+ * the surface pressed on, and says so in a toast: `Copied
+ * src/payments/client.ts`. The engine copies only on the terminal so far, so
+ * where it could not, the path goes to the host's own clipboard tool (pbcopy
+ * on a Mac) instead: the desktop app runs on that host. */
+async function copyPath($: EngineInterface, file: DiffFile, surface: RenderSurface): Promise<void> {
+  const path = file.path
+  const copied = await $.ui.copy({ text: path, surface })
+  if (copied.isCopied || (copied.reason !== 'refused' && (await copiedOnHost($, path)))) {
+    $.ui.toast(`Copied ${path}`)
     return
   }
-  $.ui.toast(`Could not copy ${name}: this ${surface} has no clipboard the mod can reach`)
+  $.ui.toast(`Could not copy ${path}: this ${surface} has no clipboard the mod can reach`)
 }
 
 /** Whether pbcopy, the Mac's clipboard tool, took the text. Elsewhere it

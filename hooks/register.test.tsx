@@ -392,7 +392,7 @@ test('the head folds and unfolds every file at once; the button that would chang
   }
 })
 
-test('a press on the file name copies it: the surface copies on the terminal, pbcopy where it cannot', async ($, on) => {
+test('a press on the path copies it whole: the surface copies on the terminal, pbcopy where it cannot', async ($, on) => {
   // Beneath the mod the test stands for the engine's copy: the terminal
   // takes the text, the desktop has no clipboard path, a third refuses.
   const copies: string[] = []
@@ -407,24 +407,26 @@ test('a press on the file name copies it: the surface copies on the terminal, pb
   await openSample($, on, { toasts, repo })
 
   const terminal = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await terminal.find({ key: 'name:src-payments-client-ts:0' }))?.children).toMatchObject([{ props: { bold: true, underline: true } }])
-  await terminal.press({ key: 'name:src-payments-client-ts:0' })
-  expect(copies).toEqual(['terminal: client.ts'])
-  expect(toasts).toEqual(['Copied client.ts'])
+  const path = await terminal.find({ key: 'path:src-payments-client-ts:0' })
+  expect(path?.text).toBe('src/payments/client.ts')
+  expect(path?.children).toMatchObject([{ props: { bold: true, underline: true } }])
+  await terminal.press({ key: 'path:src-payments-client-ts:0' })
+  expect(copies).toEqual(['terminal: src/payments/client.ts'])
+  expect(toasts).toEqual(['Copied src/payments/client.ts'])
   await terminal.unmount()
 
   const desktop = await $.ui.mount({ ...PANE, surface: 'desktop' })
-  expect((await desktop.find({ key: 'name:src-payments-retry-ts' }))?.text).toBe('retry.ts')
-  await desktop.press({ key: 'name:src-payments-retry-ts' })
-  expect(copies[1]).toBe('desktop: retry.ts')
-  expect(repo.calls.at(-1)).toBe('pbcopy < retry.ts')
-  expect(toasts[1]).toBe('Copied retry.ts')
+  expect((await desktop.find({ key: 'path:src-payments-retry-ts' }))?.text).toBe('src/payments/retry.ts')
+  await desktop.press({ key: 'path:src-payments-retry-ts' })
+  expect(copies[1]).toBe('desktop: src/payments/retry.ts')
+  expect(repo.calls.at(-1)).toBe('pbcopy < src/payments/retry.ts')
+  expect(toasts[1]).toBe('Copied src/payments/retry.ts')
   await desktop.unmount()
 
   const mobile = await $.ui.mount({ ...PANE, surface: 'mobile' })
-  await mobile.press({ key: 'name:src-payments-retry-ts' })
-  expect(repo.calls.at(-1)).toBe('pbcopy < retry.ts')
-  expect(toasts[2]).toBe('Could not copy retry.ts: this mobile has no clipboard the mod can reach')
+  await mobile.press({ key: 'path:src-payments-retry-ts' })
+  expect(repo.calls.at(-1)).toBe('pbcopy < src/payments/retry.ts')
+  expect(toasts[2]).toBe('Could not copy src/payments/retry.ts: this mobile has no clipboard the mod can reach')
   await mobile.unmount()
 })
 
@@ -935,11 +937,11 @@ test('a narrow pane wraps long lines: each gutter button is as tall as its line,
     expect(buttonRows).toEqual(['fold all|unfold all', 'side-by-side: off', 'auto-commit: on', undefined])
     expect(await ui.find({ type: 'Box', text: /^src\/payments\/client$/ })).toBeDefined()
     expect(await ui.find({ type: 'Box', text: /^\.ts {2}\+3 −1$/ })).toBeDefined()
-    // The file name is cut over two rows, so each half is a Button of its own.
-    const names = (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('name:src-payments-client-ts:'))
-    expect(names.map(name => [name.key, name.text])).toEqual([
-      ['name:src-payments-client-ts:1', 'client'],
-      ['name:src-payments-client-ts:2', '.ts'],
+    // The path is cut over two rows, so each part is a Button of its own.
+    const paths = (await ui.findAll({ type: 'Button' })).filter(button => button.key?.startsWith('path:src-payments-client-ts:'))
+    expect(paths.map(path => [path.key, path.text])).toEqual([
+      ['path:src-payments-client-ts:1', 'src/payments/client'],
+      ['path:src-payments-client-ts:2', '.ts'],
     ])
     await ui.unmount()
   }

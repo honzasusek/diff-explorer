@@ -55,9 +55,9 @@ export interface PaneActions {
   toggleView(): void
   /** The desktop pane's pick mode: draw this hunk (`src-a-ts:2`) a line per row, or none. */
   pick(key: string | null): void
-  /** A press on the file name in a file's header: puts the name on the
+  /** A press on the path in a file's header: puts the whole path on the
    * clipboard of the surface pressed on. */
-  copyName(file: DiffFile, surface: RenderSurface): void
+  copyPath(file: DiffFile, surface: RenderSurface): void
   /** The head's `fold all` (true) and `unfold all` (false): every file at once. */
   foldAll(folded: boolean): void
 }
@@ -123,18 +123,11 @@ export function fileHeader(f: DiffFile): string {
   return `${BADGES[f.status]} ${f.path}${from}  ${counts(f)}${note}${f.dirty === true ? ' ●' : ''}`
 }
 
-/** The last part of a path: `fileName("src/payments/client.ts")` is `client.ts`. */
-export function fileName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
-}
-
-/** Where the file name sits in `fileHeader(f)`, which the pane underlines
- * and makes pressable: for `M src/a.ts  +2 −1`, from 6 to 10. The header
- * opens with the one-letter badge and a space, then the path. */
-export function fileNameAt(f: DiffFile): { start: number; end: number } {
-  const end = 2 + f.path.length
-
-  return { start: end - fileName(f.path).length, end }
+/** Where the path sits in `fileHeader(f)`, which the pane underlines and
+ * makes pressable: for `M src/a.ts  +2 −1`, from 2 to 10. The header opens
+ * with the one-letter badge and a space, then the path. */
+export function pathAt(f: DiffFile): { start: number; end: number } {
+  return { start: 2, end: 2 + f.path.length }
 }
 
 /** The head's text: the target, then its head and base, as
@@ -372,13 +365,13 @@ export function renderPane(
       if (slot.top >= end) break
       const file = slot.file
       const isFolded = folded.has(file.id)
-      // The header's rows, each split around the file name, which is drawn
+      // The header's rows, each split around the path, which is drawn
       // underlined in a Button of its own (one per row a long path is cut
-      // over) that copies the name.
+      // over) that copies the whole path.
       const header = fileHeader(file)
-      const name = fileNameAt(file)
+      const path = pathAt(file)
       const firstRow = Math.max(0, offset - slot.top)
-      const headerRows = markRows(wrapWords(header, fileHeaderRoom(file, isFolded, columns)), header, name.start, name.end).slice(firstRow)
+      const headerRows = markRows(wrapWords(header, fileHeaderRoom(file, isFolded, columns)), header, path.start, path.end).slice(firstRow)
       const parts = []
       if (headerRows.length > 0) {
         parts.push(
@@ -388,7 +381,7 @@ export function renderPane(
                 <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
                   {pieces.map((piece, j) =>
                     piece.marked ? (
-                      <Button key={`name:${file.id}:${firstRow + i}`} plain onPress={press => actions.copyName(file, press.surface)}>
+                      <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={press => actions.copyPath(file, press.surface)}>
                         <Text bold underline>
                           {piece.text}
                         </Text>
