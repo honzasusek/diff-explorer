@@ -16,6 +16,12 @@ test("a window cuts the pieces it shows, with the rows of the first above its to
   assert.deepEqual(cut([1, 3, 1, 1], 6, 9), { first: 4, above: 0, end: 4 });
 });
 
+test("an empty window shows no piece", () => {
+  assert.deepEqual(cut([1, 3, 1, 1], 0, -1), { first: 0, above: 0, end: 0 });
+  assert.deepEqual(cut([1, 3, 1, 1], 0, 0), { first: 0, above: 0, end: 0 });
+  assert.deepEqual(cut([1, 3, 1, 1], 2, 2), { first: 0, above: 0, end: 0 });
+});
+
 test("a slice of a hunk numbers its lines as the whole hunk does", () => {
   const hunk: Hunk = {
     oldStart: 1,

@@ -13,8 +13,12 @@ import type { Hunk } from "../types.ts";
  * piece it shows, the rows of that piece above the window's top, and the
  * piece after the last it shows. The sample gives `cut([1, 3, 1, 1], 2, 5)`
  * `{ first: 1, above: 1, end: 3 }`. A window past the end shows nothing:
- * `first` and `end` are the pieces' count. */
+ * `first` and `end` are the pieces' count. So does an empty window, `to` at
+ * or before `from`: `cut([1, 3, 1, 1], 0, -1)` gives `{ first: 0, above: 0,
+ * end: 0 }`. The pane asks for one when its window ends inside a hunk header
+ * that wraps, before the hunk's first line. */
 export function cut(rows: readonly number[], from: number, to: number): { first: number; above: number; end: number } {
+  if (to <= from) return { first: 0, above: 0, end: 0 };
   let top = 0;
   for (let first = 0; first < rows.length; first++) {
     const n = rows[first] ?? 1;

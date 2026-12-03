@@ -1008,3 +1008,17 @@ test('+file on a changed file adds the whole file, unchanged lines included', as
 })
 
 
+
+test('a side-by-side window whose bottom cuts through a hunk header that wraps draws none of that hunk\'s lines', async ($, on) => {
+  await openSample($, on)
+  const wide = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await wide.press({ key: 'view' })
+  await wide.unmount()
+  // 30 columns and 23 rows: client.ts's first hunk header wraps to two rows,
+  // and the window ends on the first of them, before the hunk's lines.
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal', props: { ...PANE.props, bodyColumns: 30, scroll: { offset: 0, bodyRows: 23 } } })
+  expect(await ui.find({ type: 'Text', text: '@@ -40,3 +40,4 @@ export' })).toBeDefined()
+  const blocks = (await ui.findAll({ type: 'Box' })).filter(box => box.key?.startsWith('block:hunk:src-payments-client-ts:'))
+  expect(blocks).toEqual([])
+  await ui.unmount()
+})
