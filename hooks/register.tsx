@@ -11,8 +11,8 @@ import { fileKey, hunkKey } from '../core/diff/layout.ts'
 import { topFor } from '../core/diff/window.ts'
 import { hunkOfRef, promptWithRefs, refLabel, refsInText, suggestRefs } from '../core/diff/refs.ts'
 import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff/selection.ts'
-import { SECTION_ID, reviewSection } from '../core/prompt/reviewSection.ts'
-import type { ReviewSummary } from '../core/prompt/reviewSection.ts'
+import { nextNote } from '../core/prompt/reviewNote.ts'
+import type { ReviewSummary } from '../core/prompt/reviewNote.ts'
 import { isGitCommit } from '../core/workspace/gitCommand.ts'
 import { isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
 import type { Remembered } from '../core/workspace/recent.ts'
@@ -50,6 +50,10 @@ const picking = atom({ plugin: 'diff-explorer', key: 'picking' } as const, null,
  * file's header. The terminal pane scrolls its diff itself under a head that
  * stays put (pane.tsx), so the scroll position is the mod's to keep. */
 const top = atom({ plugin: 'diff-explorer', key: 'top' } as const, 0, { shape: 'top-1' })
+/** The review note this conversation was last sent (core/prompt/reviewNote.ts),
+ * the session it went to and the row it went out with (heldNote). Null
+ * before any note and once the conversation is told no review is open. */
+const told = atom({ plugin: 'diff-explorer', key: 'told' } as const, null, { shape: 'told-2' })
 
 /** Body columns to ask the dock for; the engine caps a dock at 45% of the terminal. */
 const PANE_COLUMNS = 80
@@ -141,7 +145,7 @@ function summarise(diff: Diff, previous: ReviewFile[] | null, foldLines: number)
   }))
 }
 
-/** What the system prompt says of an open review; null while none is open. */
+/** What the review note says of an open review; null while none is open. */
 function summaryOf(current: Review | null): ReviewSummary | null {
   if (current === null || current.phase !== 'open' || current.info === null || current.files === null) return null
   const info = current.info
@@ -189,6 +193,33 @@ async function openDiff($: EngineInterface): Promise<Diff | null> {
   const cached = diffCache.current
 
   return current?.info !== null && current?.info !== undefined && cached?.key === current.info.key ? cached.diff : null
+}
+
+/** The review note this conversation still holds, or null when it holds none.
+ * It holds none when no note went out, when a /clear began another session
+ * id, or when the row the note went out with was rewound or folded into a
+ * compaction's summary: reading on from that row is then refused. The mod
+ * learns of a compaction this way, by asking, because an organization's
+ * security plugin can send the compaction event past a person's plugins. */
+async function heldNote($: EngineInterface): Promise<string | null> {
+  const last = await read($, told)
+  if (last === null || last.session !== (await $.session.id())) return null
+  if (last.anchor === null) return last.note
+  const after = await $.session.messages({ after: last.anchor })
+
+  return Array.isArray(after) ? last.note : null
+}
+
+/** The newest row of the conversation, the one a note that just went out is
+ * anchored to; null when the session gave none. A prompt that waits behind a
+ * running turn has no row yet, and the anchor is then the row before it: a
+ * compaction that drops that one may not have dropped the note, and the note
+ * goes again, once too often rather than never. */
+async function newestRow($: EngineInterface): Promise<string | null> {
+  const rows = await $.session.messages({ last: 1 })
+  const row = Array.isArray(rows) ? rows[rows.length - 1] : undefined
+
+  return row !== undefined && 'uuid' in row && typeof row.uuid === 'string' ? row.uuid : null
 }
 
 /** The ids of the refs whose lines the open Diff no longer holds as captured. */
@@ -615,31 +646,29 @@ export const register: Register = (on, options) => {
   // The refs ride along as code_ref blocks after the prompt's own words and
   // a lead-in saying they are what the request is about, the Basket's first
   // and then those typed as #path:from-to tokens, and the Basket empties
-  // once the prompt has entered. A slash command's line and a hidden prompt
-  // take no rewrite, so they pass untouched.
+  // once the prompt has entered. The review note (core/prompt/reviewNote.ts)
+  // rides beside the prompt as context the person never sees, whenever the
+  // conversation lacks the current one. A slash command's line and a hidden
+  // prompt take neither, so they pass untouched.
   on('prompt.submit', async ($, e, next) => {
     if (e.command !== undefined || e.isMeta === true) return next(e)
     const diff = await openDiff($)
     const typed = diff === null ? { refs: [], errors: [] } : refsInText(diff, e.text)
     for (const error of typed.errors) $.ui.toast(error)
     const refs = typed.refs.reduce((all, ref) => basketReducer(all, { type: 'add', ref }), await read($, basket))
-    if (refs.length === 0) return next(e)
-    const result = await next({ ...e, text: promptWithRefs(e.text, refs, await staleIds($, refs)) })
-    if (result.drop === undefined) await update($, basket, () => [])
+    const note = nextNote(summaryOf(await read($, review)), await heldNote($))
+    if (refs.length === 0 && note.send === null) return next(e)
+    const text = refs.length === 0 ? e.text : promptWithRefs(e.text, refs, await staleIds($, refs))
+    const result = await next(note.send === null ? { ...e, text } : { ...e, text, context: [...(e.context ?? []), note.send] })
+    if (result.drop === undefined) {
+      if (refs.length > 0) await update($, basket, () => [])
+      if (note.send !== null) {
+        const sent = note.told === null ? null : { session: await $.session.id(), note: note.told, anchor: await newestRow($) }
+        await update($, told, () => sent)
+      }
+    }
 
     return result
-  })
-
-  // While a review is open the system prompt ends with a section naming it:
-  // the target, the files and how a code_ref block reads. Its text holds
-  // still across turns (core/prompt/reviewSection.ts), so the prompt cache
-  // survives an Edit.
-  on('prompt.compose', async ($, e, next) => {
-    const below = await next(e)
-    const summary = summaryOf(await read($, review))
-    if (summary === null) return below
-
-    return { sections: [...below.sections, { id: SECTION_ID, text: reviewSection(summary), scope: 'session' }] }
   })
 
   // The terminal draws in character rows, which pane.tsx counts; every other

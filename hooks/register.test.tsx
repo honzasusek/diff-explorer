@@ -285,13 +285,23 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
  * while `fail` is set every git call fails with it as stderr. */
 type Repo = { patch: string; status: string; calls: string[]; onCall?: (line: string) => void; fail?: string }
 
+type TalkRow = { uuid: string; text: string }
+
+/** The main conversation as a test keeps it: a row per prompt that entered.
+ * A compaction or a rewind is a test setting `rows` to fewer. */
+type Talk = { rows: TalkRow[]; count: number }
+
+const newTalk = (): Talk => ({ rows: [], count: 0 })
+
 const sampleRepo = (): Repo => ({ patch: SAMPLE_PATCH, status: '', calls: [] })
 
 /** Opens the sample diff of core/testing/sample.ts. `selected` is what
  * $.ui.selection answers, changeable between commands; `toasts` collects
  * what the mod toasted and `opened` what it asked $.ui.open for; `against`
  * is the base the transcript line names. A test that answers the store
- * itself passes `withStore: false`. */
+ * itself passes `withStore: false`. `session.id` is what $.session.id
+ * answers, changeable to stand for a /clear; `talk` the rows
+ * $.session.messages reads. */
 async function openSample(
   $: Engine,
   on: On,
@@ -302,6 +312,8 @@ async function openSample(
     withStore = true,
     opened = [],
     against = 'origin/HEAD',
+    session = { id: 'session-1' },
+    talk = newTalk(),
   }: {
     selected?: { text?: string }
     toasts?: string[]
@@ -309,8 +321,21 @@ async function openSample(
     withStore?: boolean
     opened?: Record<string, unknown>[]
     against?: string
+    session?: { id: string }
+    talk?: Talk
   } = {},
 ) {
+  on('session.id', () => ({ value: session.id }))
+  on('session.messages', (_, e) => {
+    const rows = (from: TalkRow[]) => from.map(row => ({ role: 'user' as const, text: row.text, toolUses: [], uuid: row.uuid }))
+    if ('after' in e && e.after !== undefined) {
+      const at = talk.rows.findIndex(row => row.uuid === e.after)
+
+      return { value: at < 0 ? { deny: `${e.after} was left behind` } : rows(talk.rows.slice(at + 1)) }
+    }
+
+    return { value: rows(talk.rows.slice(-('last' in e && e.last !== undefined ? e.last : 4096))) }
+  })
   mock.clock(on)
   if (withStore) mock.store(on)
   on('ui.status', () => ({ value: undefined }))
@@ -670,31 +695,73 @@ test('a prompt carries the basket and the typed refs as code_ref blocks, then th
   expect((await $.prompt.submit({ ...PROMPT, text: 'and now?' })).text).toBe('and now?')
 })
 
-const ENGINE_SECTIONS = [{ id: 'intro', text: 'You are Claude.', scope: 'shared' }] as const
+/** The kit's bottom for a prompt: it enters as it arrives, context and all,
+ * as a new row of `talk`. */
+const promptEnters = (on: On, talk: Talk = newTalk()) =>
+  on('prompt.submit', (_, e) => {
+    talk.rows.push({ uuid: `row-${++talk.count}`, text: e.text })
 
-/** A system prompt render as the engine raises it. */
-const COMPOSE = { model: 'claude-opus-5-5', promptModel: 'claude-opus-5-5', surfaces: ['terminal'], tools: [], outputStyle: null, traits: [] } as const
+    return e.context === undefined ? { text: e.text } : { text: e.text, context: e.context }
+  })
 
-test('the system prompt ends with a review section while a review is open', async ($, on) => {
-  on('prompt.compose', () => ({ sections: ENGINE_SECTIONS }))
-  await openSample($, on)
-  const composed = await $.prompt.compose(COMPOSE)
-  expect(composed.sections.map(s => s.id)).toEqual(['intro', 'diff-explorer:review'])
-  const section = composed.sections[1]
-  expect(section?.scope).toBe('session')
-  expect(section?.text).toContain('The person is reviewing working tree (head000 against origin/HEAD) in the diff-explorer pane')
-  expect(section?.text).toContain('`git diff base000`')
-  expect(section?.text).toContain(
-    'Files in the diff:\n- deleted LICENSE\n- modified README.md\n- modified src/payments/client.ts\n- added src/payments/retry.ts',
-  )
+/** The context a prompt of `text` goes out with, [] for none. */
+const contextOf = async ($: Engine, text = 'go on') => (await $.prompt.submit({ ...PROMPT, text })).context ?? []
+
+test('a review note goes out beside the first prompt, and again only once the conversation lacks it', async ($, on) => {
+  const session = { id: 'session-1' }
+  const talk: Talk = { rows: [{ uuid: 'row-0', text: 'a question from before the review' }], count: 0 }
+  promptEnters(on, talk)
+  await openSample($, on, { session, talk })
+
+  // The first prompt carries the note as context; its own words stay as typed.
+  const first = await $.prompt.submit({ ...PROMPT, text: 'what changed?' })
+  expect(first.text).toBe('what changed?')
+  expect(first.context).toHaveLength(1)
+  const note = first.context?.[0] ?? ''
+  expect(note).toContain('The person is reviewing working tree (head000 against origin/HEAD) in the diff-explorer pane')
+  expect(note).toContain('`git diff base000`')
+  expect(note).toContain('Files in the diff:\n- deleted LICENSE\n- modified README.md\n- modified src/payments/client.ts\n- added src/payments/retry.ts')
+
+  // The conversation holds it now.
+  expect(await contextOf($)).toEqual([])
+
+  // A compaction that folds only the rows before the note keeps it.
+  talk.rows = [{ uuid: 'summary-1', text: 'The summary.' }, ...talk.rows.slice(1)]
+  expect(await contextOf($)).toEqual([])
+
+  // One that folds the row the note went with into its summary drops it,
+  // and so does a /clear, which goes on under a new id.
+  talk.rows = [{ uuid: 'summary-2', text: 'The summary.' }]
+  expect(await contextOf($)).toEqual([note])
+  expect(await contextOf($)).toEqual([])
+  session.id = 'session-2'
+  expect(await contextOf($)).toEqual([note])
+  expect(await contextOf($)).toEqual([])
+
+  // Once the review is gone the conversation is told so, once.
+  await $.session.start({ cwd: '/elsewhere', surface: 'terminal', isInteractive: true })
+  expect(await contextOf($)).toEqual([
+    'Review note from the diff-explorer pane: no review is open in the pane now, so the earlier review note no longer applies.',
+  ])
+  expect(await contextOf($)).toEqual([])
 })
 
-test('the system prompt is left alone while nothing is open', async ($, on) => {
-  on('prompt.compose', () => ({ sections: ENGINE_SECTIONS }))
+test('a prompt carries no note while nothing is open', async ($, on) => {
+  promptEnters(on)
+  on('session.id', () => ({ value: 'session-1' }))
   on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
-  expect((await $.prompt.compose(COMPOSE)).sections).toEqual(ENGINE_SECTIONS)
+  expect(await $.prompt.submit({ ...PROMPT, text: 'hello' })).toEqual({ text: 'hello' })
+})
+
+test('a prompt dropped beneath the mod leaves the note unsent', async ($, on) => {
+  let drop = true
+  on('prompt.submit', (_, e) => (drop ? { drop: 'not now' } : { text: e.text, context: e.context }))
+  await openSample($, on)
+  expect((await $.prompt.submit({ ...PROMPT, text: 'first' })).drop).toBe('not now')
+  drop = false
+  expect(await contextOf($)).toHaveLength(1)
 })
 
 /** The Edit tool's own record, as the kit's bottom answers an Edit the test raises. */
@@ -754,7 +821,7 @@ test('a Bash command that deletes a file refreshes the diff: the file leaves the
 
     return { result: { stdout: '', stderr: '', interrupted: false } }
   })
-  on('prompt.compose', () => ({ sections: ENGINE_SECTIONS }))
+  promptEnters(on)
   await openSample($, on, { repo })
   let pane = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await pane.find({ type: 'Box', text: /^A src\/payments\/retry\.ts/ })).toBeDefined()
@@ -770,8 +837,9 @@ test('a Bash command that deletes a file refreshes the diff: the file leaves the
   expect(await pane.find({ type: 'Box', text: /^A src\/payments\/retry\.ts/ })).toBeUndefined()
   expect(await pane.find({ type: 'Text', text: /^3 files · \+4 −5$/ })).toBeDefined()
   await pane.unmount()
-  const section = (await $.prompt.compose(COMPOSE)).sections[1]?.text ?? ''
-  expect(section).not.toContain('retry.ts')
+  const note = (await contextOf($)).join('\n')
+  expect(note).toContain('Files in the diff:')
+  expect(note).not.toContain('retry.ts')
 })
 
 test('/diff-revert restores a dirty file once the person confirms, and explains every other case', async ($, on) => {
@@ -845,7 +913,7 @@ test('a session that starts outside the checkout drops the review it kept', asyn
 /** A Bash run as the kit's bottom answers one the test raises. */
 const ran = () => ({ result: { stdout: '', stderr: '', interrupted: false } })
 
-test('the head row switch turns commits off and on: the section changes and a git commit is refused while off', async ($, on) => {
+test('the head row switch turns commits off and on: the note changes and a git commit is refused while off', async ($, on) => {
   const stored = new Map<string, unknown>()
   on('store.get', (_, e) => ({ value: stored.get(e.key) }))
   on('store.set', (_, e) => {
@@ -853,11 +921,11 @@ test('the head row switch turns commits off and on: the section changes and a gi
 
     return { value: undefined }
   })
-  on('prompt.compose', () => ({ sections: ENGINE_SECTIONS }))
+  promptEnters(on)
   on('tool.call', { tool: 'Bash' }, () => ran())
   await openSample($, on, { withStore: false })
   const commit = () => $.tool.call({ tool: 'Bash', command: 'git commit -m x' })
-  const section = async () => (await $.prompt.compose(COMPOSE)).sections[1]?.text ?? ''
+  const section = async () => (await contextOf($)).join('\n')
 
   // The person's own tree starts with commits on.
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })

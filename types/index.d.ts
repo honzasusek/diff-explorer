@@ -85,8 +85,17 @@ export type Review = {
 /** How the pane draws hunks: one column, or the old side beside the new. */
 export type DiffView = 'unified' | 'split'
 
+/** The review note a conversation was last sent, the session it went to,
+ * and the uuid of the conversation's newest row once it had gone out (null
+ * when the session gave none). */
+export type ToldNote = {
+  session: string
+  note: string
+  anchor: string | null
+}
+
 declare module 'claude-code' {
   interface PluginState {
-    'diff-explorer': { review: Shaped<Review | null>; basket: Shaped<Ref[]>; anchor: Shaped<Anchor | null>; view: Shaped<DiffView>; picking: Shaped<string | null>; top: Shaped<number> }
+    'diff-explorer': { review: Shaped<Review | null>; basket: Shaped<Ref[]>; anchor: Shaped<Anchor | null>; view: Shaped<DiffView>; picking: Shaped<string | null>; top: Shaped<number>; told: Shaped<ToldNote | null> }
   }
 }
