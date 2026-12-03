@@ -9,7 +9,9 @@ import type { FileSlot, HunkSlot, RowMeasure } from '../core/diff/layout.ts'
 import { renderHunk, renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { sideDigits, sideNumber, sideSource, splitHunk } from '../core/diff/split.ts'
 import type { SplitBlock } from '../core/diff/split.ts'
-import { codeRows, markRows, wrapWords } from '../core/diff/wrap.ts'
+import { codeRowTexts, codeRows, markRows, wrapWords } from '../core/diff/wrap.ts'
+import { carriedIn } from '../core/diff/highlight.ts'
+import type { Carry } from '../core/diff/highlight.ts'
 import { diffCache, paneWindow } from './state.ts'
 
 // The diff pane. Top to bottom: a head line with the fold count, fold all
@@ -266,6 +268,25 @@ function splitAt(hunk: Hunk, columns: number): SplitHunk {
   return split
 }
 
+const CARRIED = new WeakMap<Hunk, ReturnType<typeof carriedIn>>()
+
+/** What each line of a hunk carries in from the lines above it (a block
+ * comment or a template string), kept per hunk like lineRows. */
+function carriedOf(hunk: Hunk, path: string): ReturnType<typeof carriedIn> {
+  let carried = CARRIED.get(hunk)
+  if (carried === undefined) {
+    carried = carriedIn(hunk.lines, path)
+    CARRIED.set(hunk, carried)
+  }
+
+  return carried
+}
+
+/** A one-line hunk numbered 1 of each kind of line, as the engine reads it;
+ * its prefix (a space, the number, a space, the marker) is 4 cells. */
+const ONE_LINE = { add: '@@ -0,0 +1,1 @@\n+', del: '@@ -1,1 +0,0 @@\n-', context: '@@ -1,1 +1,1 @@\n ' } as const
+const ONE_LINE_PREFIX = 4
+
 /** The rows each part takes at `columns` cells, by the rules the drawing follows. */
 function measureAt(columns: number, view: DiffView): RowMeasure {
   return {
@@ -460,6 +481,32 @@ export function renderPane(
       )
     }
 
+    /** The rows of lines that start inside a block comment or a template
+     * string, drawn over the engine's own. The engine colours every line by
+     * itself, so a doc comment's ` * The first call counts` comes out as code.
+     * Each such row is drawn by the engine once more, as a one-line hunk with
+     * the opener in front (`+/* * The first call counts`), and clipped to the
+     * row's text: the comment's colour and the row's background stay the
+     * engine's own, in any theme. Rows past where the comment closes are left
+     * as they are. `left` is where the text starts in the Code (its prefix's
+     * cells) and `room` the cells the text wraps in. */
+    function carryRows(path: string, lines: { row: number; line: DiffLine; carry: Carry | null; top: number }[], left: number, room: number) {
+      return lines.flatMap(({ row, line, carry, top }) => {
+        if (carry === null) return []
+        const hidden = ONE_LINE_PREFIX + carry.opener.length
+
+        return codeRowTexts(line.content, room)
+          .filter(piece => piece.start < carry.end)
+          .map((piece, k) => (
+            <Box key={`carry:${row}:${k}`} position="absolute" top={top + k} left={left} width={room} height={1} overflow="hidden">
+              <Box position="absolute" top={0} left={-hidden} width={hidden + room + 1}>
+                <Code format="diff" source={ONE_LINE[line.type] + carry.opener + piece.text} path={path} wrap="truncate-end" />
+              </Box>
+            </Box>
+          ))
+      })
+    }
+
     /** One hunk's rows from `from` to `to`, counted from its header's first row. */
     function drawHunk(file: DiffFile, hunkSlot: HunkSlot, from: number, to: number) {
       const hunk = hunkSlot.hunk
@@ -488,6 +535,7 @@ export function renderPane(
         </Box>
       )
       const rowsOf = (from: number, end: number) => hunkSlot.bodyRows.slice(from, end).reduce((a, n) => a + n, 0)
+      const carried = carriedOf(hunk, file.path)
 
       let drawnBody: RenderElement | RenderElement[] = []
       if (body.first < body.end && view === 'split') {
@@ -534,6 +582,17 @@ export function renderPane(
                       : [
                           <Box key="code" flexGrow={1} flexShrink={1}>
                             <Code format="diff" source={source} path={file.path} wrap="wrap" />
+                            {carryRows(
+                              file.path,
+                              indexes.flatMap((row, k) => {
+                                const line = hunk.lines[row]
+                                const top = side.lineRows.slice(at.first, at.first + k).reduce((a, n) => a + n, 0)
+
+                                return line === undefined ? [] : [{ row, line, carry: carried[which][row] ?? null, top }]
+                              }),
+                              sideDigits(hunk, indexes, which) + 3,
+                              width - 2 * split.digits[which] - 4,
+                            )}
                           </Box>,
                         ]),
                   ],
@@ -577,6 +636,16 @@ export function renderPane(
             </Box>,
             <Box key="code" flexGrow={1} flexShrink={1}>
               <Code format="diff" source={renderHunk(sub, { noNewlineNote: false })} path={file.path} wrap="wrap" />
+              {carryRows(
+                file.path,
+                hunk.lines.slice(body.first, body.end).map((line, k) => {
+                  const row = body.first + k
+
+                  return { row, line, carry: (line.type === 'del' ? carried.old[row] : carried.new[row]) ?? null, top: rowsOf(body.first, row) }
+                }),
+                hunkDigits(sub) + 3,
+                columns - 2 * widest - 4,
+              )}
             </Box>,
           ],
         )

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { highlightLine, languageOf } from "./highlight.ts";
+import type { DiffLine } from "../types.ts";
+import { carriedIn, highlightLine, languageOf } from "./highlight.ts";
 
 const kinds = (line: string, state: "code" | "block" | "template" = "code", language: "script" | "json" = "script") =>
   highlightLine(line, state, language).pieces.map(p => [p.kind, p.text]);
@@ -77,4 +78,40 @@ test("outside JSON a string before a colon stays a string", () => {
     [null, " : "],
     ["string", "'b'"],
   ]);
+});
+
+const add = (content: string): DiffLine => ({ type: "add", content, oldNo: null, newNo: 1 });
+const del = (content: string): DiffLine => ({ type: "del", content, oldNo: 1, newNo: null });
+const ctx = (content: string): DiffLine => ({ type: "context", content, oldNo: 1, newNo: 1 });
+
+test("carriedIn marks the lines a block comment runs through, up to where it closes", () => {
+  const lines = [add("/** One"), add(" * two"), add(" */ const x = 1"), add("const y = 2")];
+  assert.deepEqual(carriedIn(lines, "a.ts").new, [null, { opener: "/*", end: 6 }, { opener: "/*", end: 3 }, null]);
+  // An added line is on the new side alone.
+  assert.deepEqual(carriedIn(lines, "a.ts").old, [null, null, null, null]);
+});
+
+test("carriedIn reads each side on its own", () => {
+  // The old side opened a comment the new side replaced with code.
+  const lines = [del("/* gone"), add("const kept = 1"), ctx(" still here */")];
+  const carried = carriedIn(lines, "a.ts");
+  assert.deepEqual(carried.old, [null, null, { opener: "/*", end: 14 }]);
+  assert.deepEqual(carried.new, [null, null, null]);
+});
+
+test("carriedIn carries a template string, and leaves other languages alone", () => {
+  const lines = [add("const s = `one"), add("two ${x}"), add("three` + 1")];
+  assert.deepEqual(carriedIn(lines, "a.js").new, [null, { opener: "`", end: 8 }, { opener: "`", end: 6 }]);
+  assert.deepEqual(carriedIn([add("/* a"), add(" b")], "a.py").new, [null, null]);
+});
+
+test("carriedIn reads a hunk that starts inside a doc comment as one", () => {
+  const lines = [ctx(" * @returns the receipt"), ctx(" */"), add("export function f() {}")];
+  assert.deepEqual(carriedIn(lines, "a.ts").new, [
+    { opener: "/*", end: 23 },
+    { opener: "/*", end: 3 },
+    null,
+  ]);
+  // A closing star and slash inside a string is not a comment's end.
+  assert.deepEqual(carriedIn([ctx('const glob = "**/*.ts"'), add("x()")], "a.ts").new, [null, null]);
 });

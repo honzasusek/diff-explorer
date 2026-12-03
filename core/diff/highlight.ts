@@ -17,6 +17,8 @@
 //   highlightLine('  "port": 8080,', "code", "json")
 //   gives pieces  ["  "] [property '"port"'] [": "] [number "8080"] [","]
 
+import type { DiffLine } from "../types.ts";
+
 export type TokenKind = "keyword" | "string" | "comment" | "number" | "property";
 
 export interface Piece {
@@ -148,4 +150,62 @@ function joinAcrossSpaces(pieces: Piece[]): Piece[] {
   }
 
   return out;
+}
+
+/** A block comment or a template string a line starts inside, carried in
+ * from the lines above it: the text that opens it again in front of the
+ * line, and where it closes in the line (the line's length when it runs on). */
+export interface Carry {
+  opener: "/*" | "`";
+  end: number;
+}
+
+/** What each line of a hunk carries in from the lines above it, worked out
+ * for each side on its own: the old side reads its context and removed
+ * lines, the new side its context and added lines. The engine colours every
+ * line by itself, so a comment's later lines come out as code; the pane
+ * draws those lines again with the carry. For a hunk that adds a doc comment
+ * of three lines, `/** One`, ` * two` and a space then the closing star and
+ * slash, the new side gives null, `{ opener: "/*", end: 6 }` and
+ * `{ opener: "/*", end: 3 }`. TypeScript and JavaScript only (`languageOf`);
+ * other files give nulls.
+ *
+ * A hunk that starts inside a comment is read as one when, lexed from code,
+ * a line that starts with `*` closes a comment no line above it opened, as
+ * the end of a doc comment does. */
+export function carriedIn(lines: readonly DiffLine[], path: string): { old: (Carry | null)[]; new: (Carry | null)[] } {
+  const none = () => lines.map((): Carry | null => null);
+  const out = { old: none(), new: none() };
+  if (languageOf(path) !== "script") return out;
+  for (const side of ["old", "new"] as const) {
+    const skip = side === "old" ? "add" : "del";
+    const indexes = lines.flatMap((line, i) => (line.type === skip ? [] : [i]));
+    let state: LineState = startsInComment(indexes.map((i) => lines[i]!.content)) ? "block" : "code";
+    for (const i of indexes) {
+      const content = lines[i]!.content;
+      if (state === "block") {
+        const close = content.indexOf("*/");
+        out[side][i] = { opener: "/*", end: close === -1 ? content.length : close + 2 };
+      } else if (state === "template") {
+        out[side][i] = { opener: "`", end: closeOf(content, 0, "`").end };
+      }
+      state = highlightLine(content, state).state;
+    }
+  }
+  return out;
+}
+
+/** Whether lines lexed from code close a comment none of them opened, on a
+ * line that starts with a star, as a doc comment's last line does at the top
+ * of a hunk that starts inside it. */
+function startsInComment(contents: readonly string[]): boolean {
+  let state: LineState = "code";
+  for (const content of contents) {
+    if (state === "code" && content.trimStart().startsWith("*")) {
+      const { pieces } = highlightLine(content, state);
+      if (pieces.some((piece) => piece.kind === null && piece.text.includes("*/"))) return true;
+    }
+    state = highlightLine(content, state).state;
+  }
+  return false;
 }

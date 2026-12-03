@@ -88,6 +88,48 @@ export function codeRows(content: string, width: number): number {
   return rows;
 }
 
+/** The rows a line of code takes in `width` cells, as a diff Code wraps it
+ * (codeRows counts them): each row's text, a tab written as the blank cells
+ * it takes, and where the row starts in the line. `codeRowTexts("\tab
+ * cdefgh", 6)` gives `"  ab c"` from 0 and `"defgh"` from 5: the leading
+ * tab is two cells. The pane draws a row over the engine's own with this text. */
+export function codeRowTexts(content: string, width: number): { text: string; start: number }[] {
+  const room = Math.max(1, width);
+  const rows = [{ text: "", start: 0 }];
+  let col = 0; // cells used on the current row
+  let at = 0; // cells since the line's start, for tab stops
+  let leading = true;
+  let index = 0;
+  const newRow = () => {
+    rows.push({ text: "", start: index });
+    col = 0;
+  };
+  for (const ch of content) {
+    let w: number;
+    if (ch === "\t") {
+      w = leading ? 2 : 8 - (at % 8);
+    } else {
+      leading = false;
+      w = cellWidth(ch.codePointAt(0) ?? 0);
+    }
+    at += w;
+    if (ch === "\t") {
+      // Blank cells run on across a row's end, as in codeRows.
+      for (let k = 0; k < w; k++) {
+        if (col === room) newRow();
+        rows[rows.length - 1]!.text += " ";
+        col++;
+      }
+    } else {
+      if (col + w > room && col > 0) newRow();
+      rows[rows.length - 1]!.text += ch;
+      col += w;
+    }
+    index += ch.length;
+  }
+  return rows;
+}
+
 /** Breaks text into rows of at most `width` cells: at spaces where it can, a
  * word longer than a row cut where it must. */
 export function wrapWords(text: string, width: number): string[] {

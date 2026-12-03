@@ -1046,3 +1046,71 @@ test('a side-by-side window whose bottom cuts through a hunk header that wraps d
   expect(blocks).toEqual([])
   await ui.unmount()
 })
+
+/** retry.ts gains a doc comment, its middle line 90 characters long, and
+ * loses a block comment of two lines. */
+const COMMENT_PATCH = [
+  'diff --git a/src/retry.ts b/src/retry.ts',
+  'index 1111111..2222222 100644',
+  '--- a/src/retry.ts',
+  '+++ b/src/retry.ts',
+  '@@ -1,4 +1,5 @@',
+  ' const sleep = 1',
+  '+/**',
+  '+ * The first call counts, so 5 means one call and then four retries, waiting between them.',
+  '+ */',
+  ' const MAX = 5',
+  '-/* old',
+  '-   note */',
+  '',
+].join('\n')
+
+test('the lines a block comment runs through are drawn again by the engine as comment, over its own rows', async ($, on) => {
+  mock.clock(on)
+  mock.store(on)
+  on('ui.status', () => ({ value: undefined }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: '/repo' }))
+  on('process.run', (_, e) => value(gitAnswer(e.argv, COMMENT_PATCH)))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  expect((await $.command.run({ ...RUN, command: 'diff-explore', args: '.' })).text).toBe('Opened working tree: 1 file, +3 −2 against origin/HEAD.')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  const long = ' * The first call counts, so 5 means one call and then four retries, waiting between them.'
+  const overlays = async () =>
+    (await ui.findAll({ type: 'Code' })).map(code => String(code.props.source)).filter(source => /^@@ -[01],[01] \+[01],[01] @@\n[-+ ](\/\*|`)/.test(source))
+
+  // At 60 columns the gutter and the engine's prefix take 3 cells each, so
+  // the text wraps in 54: the long line is two rows, each drawn again with
+  // the comment's opener in front. Its first row is the hunk's third, the
+  // closing line its fifth. The removed note is on the old side's comment.
+  expect(await overlays()).toEqual([
+    `@@ -0,0 +1,1 @@\n+/*${long.slice(0, 54)}`,
+    `@@ -0,0 +1,1 @@\n+/*${long.slice(54)}`,
+    '@@ -0,0 +1,1 @@\n+/* */',
+    '@@ -1,1 +0,0 @@\n-/*   note */',
+  ])
+  const at = async (key: string) => {
+    const props = (await ui.find({ type: 'Box', key }))?.props
+
+    return [props?.top, props?.left, props?.width]
+  }
+  expect(await at('carry:2:0')).toEqual([2, 4, 54])
+  expect(await at('carry:2:1')).toEqual([3, 4, 54])
+  expect(await at('carry:3:0')).toEqual([4, 4, 54])
+  expect(await at('carry:6:0')).toEqual([7, 4, 54])
+
+  // Side by side each side wraps in 23 cells (29 a side, less 6), and only
+  // the new side carries the doc comment and only the old the note.
+  await ui.press({ key: 'view' })
+  expect(await overlays()).toEqual([
+    `@@ -0,0 +1,1 @@\n+/*${long.slice(0, 23)}`,
+    `@@ -0,0 +1,1 @@\n+/*${long.slice(23, 46)}`,
+    `@@ -0,0 +1,1 @@\n+/*${long.slice(46, 69)}`,
+    `@@ -0,0 +1,1 @@\n+/*${long.slice(69)}`,
+    '@@ -0,0 +1,1 @@\n+/* */',
+    '@@ -1,1 +0,0 @@\n-/*   note */',
+  ])
+  await ui.unmount()
+})

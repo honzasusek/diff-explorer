@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeRows, markRows, textWidth, wrapWords } from "./wrap.ts";
+import { codeRowTexts, codeRows, markRows, textWidth, wrapWords } from "./wrap.ts";
 
 // The cases below are the ones measured in a session: 71 body columns, a
 // hunk whose widest number has 3 digits leaves 65 cells for code.
@@ -60,4 +60,29 @@ test("markRows finds the marked stretch again in the wrapped rows", () => {
     [marked("md"), unmarked("  +1")],
     [unmarked("-0")],
   ]);
+});
+
+test("codeRowTexts gives each row's text and start, row for row as codeRows counts them", () => {
+  assert.deepEqual(codeRowTexts("\tab cdefgh", 6), [
+    { text: "  ab c", start: 0 },
+    { text: "defgh", start: 5 },
+  ]);
+  assert.deepEqual(codeRowTexts("", 6), [{ text: "", start: 0 }]);
+  // A wide character that would cross the edge starts the next row.
+  assert.deepEqual(codeRowTexts("abcde日本", 6), [
+    { text: "abcde", start: 0 },
+    { text: "日本", start: 5 },
+  ]);
+  // A later tab runs to the next multiple of eight, its blank cells on across the edge.
+  assert.deepEqual(codeRowTexts("abcd\tx", 6), [
+    { text: "abcd  ", start: 0 },
+    { text: "  x", start: 4 },
+  ]);
+  for (const line of ["\t\tconst x = 1 // a comment that runs on", " * The first call counts, so 5 means one", "日本語のテキストが続きます", "a\tb\tc\td"]) {
+    for (const width of [1, 5, 9, 20]) {
+      const rows = codeRowTexts(line, width);
+      assert.equal(rows.length, codeRows(line, width), `${JSON.stringify(line)} at ${width}`);
+      assert.ok(rows.every((row) => textWidth(row.text) <= Math.max(width, 2)));
+    }
+  }
 });
