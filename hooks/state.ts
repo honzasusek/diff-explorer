@@ -13,6 +13,7 @@ export const diffCache: { current: { key: string; diff: Diff } | null } = { curr
 // The terminal pane scrolls its diff itself, under a head that stays put
 // (pane.tsx). Each terminal drawing leaves its row layout here, so a scroll
 // knows how far it may go and a chip can find a hunk's row. `windowRows` is
-// the diff's room under the head, `maxTop` the last row the window may start
-// at. Null while the terminal draws no diff.
+// the rows the diff shows in under the head and any pinned file header, which
+// a page key moves; `maxTop` the last row the window may start at. Null while
+// the terminal draws no diff.
 export const paneWindow: { current: { layout: Layout; windowRows: number; maxTop: number } | null } = { current: null }

@@ -4,8 +4,8 @@ import type { DiffView, Review, ReviewFile } from '../types'
 import type { DiffFile, DiffLine, Hunk, HunkRow, Side } from '../core/types.ts'
 import type { Anchor } from '../core/diff/selection.ts'
 import { layoutDiff } from '../core/diff/layout.ts'
-import { cut, subHunk } from '../core/diff/window.ts'
-import type { HunkSlot, RowMeasure } from '../core/diff/layout.ts'
+import { cut, stickyFile, subHunk } from '../core/diff/window.ts'
+import type { FileSlot, HunkSlot, RowMeasure } from '../core/diff/layout.ts'
 import { renderHunk, renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { sideDigits, sideNumber, sideSource, splitHunk } from '../core/diff/split.ts'
 import type { SplitBlock } from '../core/diff/split.ts'
@@ -43,8 +43,9 @@ import { diffCache, paneWindow } from './state.ts'
 // PaneActions.
 
 export interface PaneActions {
-  /** Hides or shows a file's hunks. */
-  toggleFold(fileId: string): void
+  /** Hides or shows a file's hunks; with `top`, the window moves to that row
+   * too, as when the pinned header folds its file. */
+  toggleFold(fileId: string, top?: number): void
   /** A press on a line number: the first anchors, the second adds the range. */
   pressGutter(row: HunkRow): void
   addHunk(file: DiffFile, hunkIndex: number): void
@@ -356,6 +357,10 @@ export function renderPane(
   // engine has a row to scroll and raises the arrow keys and Home and End
   // (register.tsx); the engine's window never moves, so it stays out of sight.
   let spare = false
+  // The header of the file the window's top is in, once it has scrolled
+  // above the window: drawn under the status line, the window under it.
+  let pinnedHeader: RenderElement | null = null
+  let pinnedRows = 0
   paneWindow.current = null
   if (diff !== null) {
     const layout = layoutDiff(diff, folded, 0, measureAt(columns, view))
@@ -363,16 +368,23 @@ export function renderPane(
     offset = Math.min(Math.max(0, top), maxTop)
     shown = Math.min(windowRows, layout.rows)
     spare = layout.rows > windowRows
-    paneWindow.current = { layout, windowRows, maxTop }
+    // The pinned header covers the window's first rows (core/diff/window.ts),
+    // so the window draws the tree from `from`, under it. It is pinned only
+    // with a row of the window left under it.
+    const pinned = stickyFile(layout, offset)
+    pinnedRows = pinned !== null && pinned.headerRows < windowRows ? pinned.headerRows : 0
+    const from = offset + pinnedRows
+    paneWindow.current = { layout, windowRows: windowRows - pinnedRows, maxTop }
     // Only what the window shows is drawn, each part cut at the window's top.
     // A wrapped line the top cuts through is pulled up by the rows above it,
     // at most the head's rows: the terminal drops a drawing pushed above the
     // screen's first row, and the head's rows are known to be on screen.
     const end = offset + windowRows
     const lift = headRows.length + buttonRows.length + statusRows.length
-    for (const slot of layout.files) {
-      if (slot.top + slot.rows <= offset) continue
-      if (slot.top >= end) break
+
+    /** A file's header from its row `firstRow` on, or null when none is
+     * left; `fold` is its fold button's press. */
+    function drawFileHeader(slot: FileSlot, firstRow: number, fold: () => void): RenderElement | null {
       const file = slot.file
       const isFolded = folded.has(file.id)
       // The header's rows, each split around the path, which is drawn in a
@@ -392,40 +404,52 @@ export function renderPane(
         )
       const header = fileHeader(file)
       const path = pathAt(file)
-      const firstRow = Math.max(0, offset - slot.top)
       const headerRows = markRows(wrapWords(header, fileHeaderRoom(file, isFolded, columns)), header, path.start, path.end).slice(firstRow)
-      const parts = []
-      if (headerRows.length > 0) {
-        parts.push(
-          <Box key={`fh:${file.id}`} flexDirection="row" gap={1} backgroundColor={isBand ? BAND.fill : undefined}>
-            <Box flexDirection="column" flexGrow={1} flexShrink={1}>
-              {headerRows.map((pieces, i) => (
-                <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
-                  {pieces.map((piece, j) =>
-                    piece.marked ? (
-                      <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={() => actions.refPath(file)}>
-                        <Text bold color={words}>
-                          {piece.text}
-                        </Text>
-                      </Button>
-                    ) : (
-                      <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold color={words}>
+      if (headerRows.length === 0) return null
+
+      return (
+        <Box key={`fh:${file.id}`} flexDirection="row" gap={1} backgroundColor={isBand ? BAND.fill : undefined}>
+          <Box flexDirection="column" flexGrow={1} flexShrink={1}>
+            {headerRows.map((pieces, i) => (
+              <Box key={`fh:${file.id}:${firstRow + i}`} flexDirection="row">
+                {pieces.map((piece, j) =>
+                  piece.marked ? (
+                    <Button key={`path:${file.id}:${firstRow + i}`} plain onPress={() => actions.refPath(file)}>
+                      <Text bold color={words}>
                         {piece.text}
                       </Text>
-                    ),
-                  )}
-                </Box>
-              ))}
-            </Box>
-            {file.hunks.length > 0 && headerButton(`file+:${file.id}`, '+file', () => actions.addFile(file))}
-            {file.hunks.length > 0 && headerButton(`fold:${file.id}`, foldLabel(isFolded), () => actions.toggleFold(file.id))}
-          </Box>,
-        )
-      }
+                    </Button>
+                  ) : (
+                    <Text key={`fh:${file.id}:${firstRow + i}:${j}`} bold color={words}>
+                      {piece.text}
+                    </Text>
+                  ),
+                )}
+              </Box>
+            ))}
+          </Box>
+          {file.hunks.length > 0 && headerButton(`file+:${file.id}`, '+file', () => actions.addFile(file))}
+          {file.hunks.length > 0 && headerButton(`fold:${file.id}`, foldLabel(isFolded), fold)}
+        </Box>
+      )
+    }
+
+    if (pinned !== null && pinnedRows > 0) {
+      // Folding the file from its pinned header brings the window back to
+      // that header, where the folded file now is.
+      pinnedHeader = drawFileHeader(pinned, 0, () => actions.toggleFold(pinned.file.id, pinned.top))
+    }
+    for (const slot of layout.files) {
+      if (slot.top + slot.rows <= from) continue
+      if (slot.top >= end) break
+      const file = slot.file
+      const parts = []
+      const header = drawFileHeader(slot, Math.max(0, from - slot.top), () => actions.toggleFold(file.id))
+      if (header !== null) parts.push(header)
       for (const hunkSlot of slot.hunks) {
-        if (hunkSlot.top + hunkSlot.rows <= offset) continue
+        if (hunkSlot.top + hunkSlot.rows <= from) continue
         if (hunkSlot.top >= end) break
-        parts.push(drawHunk(file, hunkSlot, offset - hunkSlot.top, end - hunkSlot.top))
+        parts.push(drawHunk(file, hunkSlot, from - hunkSlot.top, end - hunkSlot.top))
       }
       // A section keeps its rows: the window clips what runs past its
       // bottom, where a shrinking section would squeeze the ones above.
@@ -622,8 +646,13 @@ export function renderPane(
         </Text>
       ))}
       {loading && <Text dimColor>Loading the diff…</Text>}
+      {pinnedHeader !== null && (
+        <Box key="pinned" flexDirection="column" flexShrink={0}>
+          {pinnedHeader}
+        </Box>
+      )}
       {diff !== null && (
-        <Box key="window" height={shown} flexShrink={0} overflow="hidden" flexDirection="column">
+        <Box key="window" height={shown - pinnedRows} flexShrink={0} overflow="hidden" flexDirection="column">
           {sections}
         </Box>
       )}

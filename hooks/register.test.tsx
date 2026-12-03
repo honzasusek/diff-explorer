@@ -206,46 +206,70 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   // head and never reaches the engine: its window stays put.
   const scroll = (by: number, contentRows = 21) =>
     $.ui.scroll({ component: 'Pane', requestId: 'explore', offset: 0, by, bodyRows: 20, contentRows, origin: { kind: 'person' } })
+  const pinned = async () => (await ui.find({ key: 'pinned' }))?.text
+  expect(await pinned()).toBeUndefined()
+  // Once big.ts's header scrolls above the window it is pinned under the
+  // head, still a band, and the window under it shrinks to 16 rows. The
+  // pinned header covers the row that scrolled to the top, the hunk's
+  // header, so the diff goes on from the hunk's first line.
   expect(await scroll(1)).toEqual({})
-  expect(await ui.find({ type: 'Box', text: /^M big\.ts/ })).toBeUndefined()
-  expect(await hunkHeader()).toBe(true)
-  await scroll(1)
+  expect(await pinned()).toMatch(/^M big\.ts\s+\+1800 −0/)
+  // Pinned, big.ts's header is drawn there alone, so its key finds it.
+  expect((await ui.find({ key: 'fh:big-ts' }))?.props.backgroundColor).toBe('text')
+  expect((await ui.find({ key: 'window' }))?.props.height).toBe(16)
   expect(await hunkHeader()).toBe(false)
   expect(await codes()).toEqual(['@@ -1,0 +1,100 @@'])
-  // A page key asks for the whole body; the window moves its own 17 rows.
+  await scroll(1)
+  expect(await codes()).toEqual(['@@ -1,0 +2,99 @@'])
+  // A page key asks for the whole body; the window moves the 16 rows it
+  // shows, so the page starts at the first line that was out of sight.
   await scroll(20)
   expect(await codes()).toEqual(['@@ -1,0 +18,83 @@'])
   // End asks for the whole tree; the window goes to the diff's last rows.
   await scroll(21)
-  expect(await codes()).toEqual(['@@ -2000,0 +2583,17 @@'])
+  expect(await codes()).toEqual(['@@ -2000,0 +2584,16 @@'])
+  expect(await pinned()).toMatch(/^M big\.ts/)
   await scroll(-21)
   expect(await codes()).toEqual(['@@ -1,0 +1,100 @@'])
+  expect(await pinned()).toBeUndefined()
   // The head stays drawn at the top all along, its fold count and buttons with it.
   expect(await ui.find({ type: 'Text', text: '0/1 folded' })).toBeDefined()
   expect((await ui.find({ type: 'Button', key: 'view' }))?.text).toBe('side-by-side: off')
 
-  // A chip brings its hunk to the window's top: the second hunk, at row 602.
+  // A chip brings its hunk to the window's top, under the pinned header:
+  // the second hunk, at row 602, its header in sight.
   await run($, 'diff-ref', 'big.ts:1000')
   const band = await $.ui.mount({ ...BAND, surface: 'terminal' })
   await band.press({ key: 'ref:big.ts:new:1000-1000' })
-  expect(await codes()).toEqual(['@@ -1000,0 +1000,16 @@'])
+  expect(await pinned()).toMatch(/^M big\.ts/)
+  expect(await ui.find({ type: 'Text', text: /^@@ -1000,0 \+1000,600 @@/ })).toBeDefined()
+  expect(await codes()).toEqual(['@@ -1000,0 +1000,15 @@'])
   await band.unmount()
 
   // Side by side the 600 added lines are one block; the window cuts into it
   // the same way, the right side from line 1001 on, the left side empty.
   await scroll(1)
   await ui.press({ key: 'view' })
-  expect(await codes()).toEqual(['@@ -1000,0 +1000,17 @@'])
+  expect(await codes()).toEqual(['@@ -1000,0 +1000,16 @@'])
   await scroll(1)
   // A side's own hunk (core/diff/split.ts) starts both numbers at its first line.
-  expect(await codes()).toEqual(['@@ -1001,0 +1001,17 @@'])
+  expect(await codes()).toEqual(['@@ -1001,0 +1001,16 @@'])
   await ui.press({ key: 'view' })
 
   // A tree taller than the window is not this pane's own: it is left to the engine.
   expect(engineMoves).toEqual([])
   await scroll(5, 100)
   expect(engineMoves).toEqual([5])
-  expect(await codes()).toEqual(['@@ -1000,0 +1001,17 @@'])
+  expect(await codes()).toEqual(['@@ -1000,0 +1001,16 @@'])
+
+  // fold on the pinned header folds big.ts and brings the window back to
+  // its header, the whole diff now.
+  await ui.press({ key: 'fold:big-ts' })
+  expect(await pinned()).toBeUndefined()
+  expect((await ui.find({ key: 'window' }))?.props.height).toBe(1)
+  expect(await ui.find({ type: 'Box', text: /^M big\.ts/ })).toBeDefined()
+  await ui.press({ key: 'fold:big-ts' })
+  expect(await codes()).toEqual(['@@ -1,0 +1,100 @@'])
 
   // Folded, the diff is one row: the window shrinks to it, with no spare row.
   await scroll(-21)

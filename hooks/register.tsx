@@ -8,6 +8,7 @@ import { isWholeFileFresh } from '../core/basket/wholeFile.ts'
 import { readConfig } from '../core/config.ts'
 import type { Config } from '../core/config.ts'
 import { fileKey, hunkKey } from '../core/diff/layout.ts'
+import { topFor } from '../core/diff/window.ts'
 import { hunkOfRef, promptWithRefs, refLabel, refsInText, suggestRefs } from '../core/diff/refs.ts'
 import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff/selection.ts'
 import { SECTION_ID, reviewSection } from '../core/prompt/reviewSection.ts'
@@ -279,11 +280,12 @@ async function showRef($: EngineInterface, ref: CodeRef): Promise<void> {
   const current = await read($, review)
   const folded = current?.files?.find(f => f.id === at.file.id)?.folded === true
   const key = at.hunk === null || folded ? fileKey(at.file.id) : hunkKey(at.file.id, at.hunk)
-  // The terminal pane scrolls itself: its window starts at the slot's row.
+  // The terminal pane scrolls itself: its window starts where the part
+  // shows at its top, a hunk under its file's pinned header.
   const window = paneWindow.current
   if (window !== null) {
-    const slot = window.layout.files.flatMap(f => [f, ...f.hunks]).find(s => s.key === key)
-    if (slot !== undefined) await update($, top, () => Math.min(slot.top, window.maxTop))
+    const row = topFor(window.layout, key)
+    if (row !== undefined) await update($, top, () => Math.min(row, window.maxTop))
 
     return
   }
@@ -305,12 +307,14 @@ function paneActions($: EngineInterface): PaneActions {
   const log = (what: string) => (err: unknown) => $.ui.log(`diff-explorer: ${what} failed: ${describeError(err)}`)
 
   return {
-    toggleFold: id =>
+    toggleFold: (id, at) => {
       void update($, review, r =>
         r === null || r.files === null
           ? r
           : { ...r, files: r.files.map(f => (f.id === id ? { ...f, folded: !f.folded } : f)) },
-      ).catch(log('fold')),
+      ).catch(log('fold'))
+      if (at !== undefined) void update($, top, () => at).catch(log('fold'))
+    },
     pressGutter: row => void gutterPressed($, row).catch(log('gutter press')),
     toggleCommits: () => void toggleCommits($).catch(log('commits switch')),
     toggleView: () => void toggleView($).catch(log('view switch')),

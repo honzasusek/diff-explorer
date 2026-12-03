@@ -43,7 +43,7 @@ Requirements: git; the GitHub CLI `gh`, logged in, for pull requests; Claude Cod
 | `/diff-refs` | List the refs waiting for the next prompt; `/diff-refs clear` empties them. |
 | `/diff-revert <path>` | Restore a file Claude edited to its committed version, after a confirmation. |
 
-The pane scrolls with the wheel, or with the arrow keys and PageUp/PageDown once it has the keyboard (click it, or `ctrl+x tab`). In the terminal the head stays at the top while the diff scrolls under it, so the target, how many files are folded (`1/3 folded`), the fold buttons and both switches are always in view. Home and End jump to the diff's start and end. A chip press scrolls the pane to its lines; its `[x]` drops it.
+The pane scrolls with the wheel, or with the arrow keys and PageUp/PageDown once it has the keyboard (click it, or `ctrl+x tab`). In the terminal the head stays at the top while the diff scrolls under it, so the target, how many files are folded (`1/3 folded`), the fold buttons and both switches are always in view. Once a file's header scrolls out of sight it is pinned under the head, with its `+file` and `fold`, until the next file's header reaches it. Home and End jump to the diff's start and end. A chip press scrolls the pane to its lines; its `[x]` drops it.
 
 ## Options
 
