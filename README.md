@@ -2,6 +2,8 @@
 
 A Claude Code mod that opens a pull request's or a branch's diff in a pane beside the chat, lets you pick lines out of it, and sends those lines with your prompt, so Claude explains or changes exactly them in the same checkout.
 
+![Two clicks on line numbers and a +hunk add two refs above the prompt; the prompt goes out with them, Claude edits the file, and the pane marks it changed](docs/demo.gif)
+
 ## What it does
 
 - `/diff-explore 412` checks the pull request out in place, measures the diff from its base branch and opens the pane: a header per file with its counts, drawn in the terminal as an inverted band across the pane while the file is unfolded, every hunk drawn as a diff with line numbers, large files folded. `/diff-explore .` reviews your working tree, `/diff-explore <branch>` a branch.
