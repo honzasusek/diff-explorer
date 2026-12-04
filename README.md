@@ -1,6 +1,6 @@
 With the age of AI being firmly upon us, over us, and everywhere in between, and me not having gone full dark factory yet, I have found myself doing a lot of code reviews lately. Like a whole lot. It almost begins to feel as the time I used to spend coding is now what I spend on code reviews. It's not always as fun as it sounds but it helps me get a clear understanding of what I'm signing off on and gives me an oppportunity to step in when the code isn't up to my expectations. For both understanding and editing, I need a quick and easy way to discuss the changes with my agent and since I found the tools available kind of lacking I came up with...
 
-# diff-explorer
+# 📯 diff-explorer 📯
 
 A Claude Code mod that opens a pull request's or a branch's diff in a pane beside the chat, lets you pick lines out of it, and sends those lines with your prompt, so Claude explains or changes exactly them in the same checkout.
 
