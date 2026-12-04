@@ -274,8 +274,8 @@ async function addWholeFile($: EngineInterface, file: DiffFile): Promise<void> {
   await addCaptured($, captureFile(whole, { whole: true }))
 }
 
-/** The gutter gesture (core/diff/selection.ts): the anchor moves, clears, or
- * the completed range of rows becomes a ref. */
+/** The gutter gesture (core/diff/selection.ts): the anchor moves, or the
+ * completed range of rows, one row when it was pressed twice, becomes a ref. */
 async function gutterPressed($: EngineInterface, row: HunkRow): Promise<void> {
   const press = gutterPress(await read($, anchor), row)
   await update($, anchor, () => (press.kind === 'anchor' ? press.anchor : null))

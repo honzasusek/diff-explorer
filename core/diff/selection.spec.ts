@@ -9,13 +9,13 @@ const file = (path: string) => sampleFile(diff, path);
 const shape = (ref: CodeRef | undefined) =>
   ref === undefined ? undefined : [ref.side, ref.start, ref.end, ref.lines.map((l) => l.type)];
 
-test("gutter presses: anchor, complete in either order, clear, start over elsewhere", () => {
+test("gutter presses: anchor, complete in either order, one row twice, start over elsewhere", () => {
   const at = (hunk: number, row: number) => ({ file: CLIENT, hunk, row });
   assert.deepEqual(gutterPress(null, at(0, 3)), { kind: "anchor", anchor: at(0, 3) });
   const range = { kind: "range", file: CLIENT, hunk: 0, from: 1, to: 3 };
   assert.deepEqual(gutterPress(at(0, 3), at(0, 1)), range);
   assert.deepEqual(gutterPress(at(0, 1), at(0, 3)), range);
-  assert.deepEqual(gutterPress(at(0, 3), at(0, 3)), { kind: "clear" });
+  assert.deepEqual(gutterPress(at(0, 3), at(0, 3)), { kind: "range", file: CLIENT, hunk: 0, from: 3, to: 3 });
   assert.deepEqual(gutterPress(at(0, 3), at(1, 0)), { kind: "anchor", anchor: at(1, 0) });
   const elsewhere = { file: "README.md", hunk: 0, row: 0 };
   assert.deepEqual(gutterPress(at(0, 3), elsewhere), { kind: "anchor", anchor: elsewhere });

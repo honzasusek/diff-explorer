@@ -414,8 +414,15 @@ test('the pane adds a hunk, a file, and a gutter range on the second press', asy
   expect(toasts[2]).toBe('Added client.ts:41-42 to the refs')
   expect(await gutter(3)).toBe(' 42')
 
+  // Pressing the marked row again picks that one line.
+  await ui.press({ key: 'line:src-payments-client-ts:0:1' })
+  expect(await gutter(1)).toBe('▸41')
+  await ui.press({ key: 'line:src-payments-client-ts:0:1' })
+  expect(toasts[3]).toBe('Added client.ts:41 (old) to the refs')
+  expect(await gutter(1)).toBe(' 41')
+
   await ui.press({ key: 'hunk+:src-payments-client-ts:1' })
-  expect(toasts[3]).toBe('client.ts:81-83 is already in the refs')
+  expect(toasts[4]).toBe('client.ts:81-83 is already in the refs')
   await ui.unmount()
 })
 

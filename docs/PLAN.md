@@ -116,7 +116,7 @@ Dependencies and seams:
 - `parser.ts` (exists): unified diff text to `DiffFile[]`.
 - `patchRenderer.ts`: `renderHunk(file, hunk): string` (the `@@` header and its lines, which is what the pane feeds to `Code format="diff"`) and `renderPatch(file): string`. Round-trip tested: `parseUnifiedDiff(renderPatch(f))` equals `f`.
 - `locate.ts`: `locateText(diff, text, hint?: { file })` answers `located`, `ambiguous` or `notFound`. Maps the text of a terminal selection back to rows of one hunk by content, since the engine hands the lines' content alone (research note, finding 3): middle rows must equal lines, the first row may end a line and the last may start one, because a drag begins and ends mid-line. When the run exists in several places the hinted file wins; otherwise the candidates are listed.
-- `selection.ts`: `gutterPress(anchor, row)` says what a press on a line number does (anchor, clear, or a completed range of rows of one hunk), where `row` is `{ file, hunk, row }`; `captureRows(file, hunk, from, to)`, `captureRef(diff, { file, side, from, to })`, `captureHunk(file, hunkIndex)` and `captureFile(file)` all return a `CodeRef`, whose lines are the rows as drawn (a new-Side ref keeps the deleted lines between its kept ones). Device-neutral, shared with the parked app and a web layer.
+- `selection.ts`: `gutterPress(anchor, row)` says what a press on a line number does (anchor, or a completed range of rows of one hunk, one row when the anchor is pressed again), where `row` is `{ file, hunk, row }`; `captureRows(file, hunk, from, to)`, `captureRef(diff, { file, side, from, to })`, `captureHunk(file, hunkIndex)` and `captureFile(file)` all return a `CodeRef`, whose lines are the rows as drawn (a new-Side ref keeps the deleted lines between its kept ones). Device-neutral, shared with the parked app and a web layer.
 - `refs.ts`: `renderRefs(refs): string` (the `code_ref` blocks below), `parseRefToken(token, diff): CodeRef | undefined` for `#path:from-to`, `refLabel(ref)` for chips, `suggestRefs(diff, token): string[]` for the typeahead.
 
 ```
@@ -178,7 +178,7 @@ Selection, from the reviewer's side:
 | Gesture | Result |
 |---|---|
 | drag across lines in the pane, then `/diff-add` | `$.ui.selection()` gives the copied text; `locateText` maps it to lines; `captureRef` adds a chip. `Ambiguous` shows a toast naming the candidates and asks for `/diff-ref` |
-| click a line number, then another | first press sets `anchor`, second press `extend`s and captures at once; pressing the anchor again clears. No shift-click and no drag ranges: presses carry no modifiers |
+| click a line number, then another | first press sets `anchor`, second press `extend`s and captures at once; pressing the anchor again picks that one line. No shift-click and no drag ranges: presses carry no modifiers |
 | `[+hunk]`, `[+file]` | one press |
 | `#cli` in the prompt | typeahead offers `#src/payments/client.ts`, then `#src/payments/client.ts:40-43` per hunk; `#client.ts:41-43` typed by hand also works; `prompt.submit` appends the token's `code_ref` block after the prompt, the token staying as written so the sentence still reads |
 | press a chip | the pane's own window to the hunk that holds the ref (the terminal), `$.ui.scroll` to it (other surfaces) |

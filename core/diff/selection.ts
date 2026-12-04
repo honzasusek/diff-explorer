@@ -15,22 +15,21 @@ import type { CodeRef, Diff, DiffFile, DiffLine, HunkRow, LineRange, Side } from
 /** Where the gutter gesture stands: the row of the first press, or nothing. */
 export type Anchor = HunkRow | null;
 
-/** What a gutter press does: sets the anchor, clears it, or completes a range. */
+/** What a gutter press does: sets the anchor, or completes a range. */
 export type GutterPress =
   | { kind: "anchor"; anchor: HunkRow }
-  | { kind: "clear" }
   | { kind: "range"; file: string; hunk: number; from: number; to: number };
 
 /** The two-press gesture. A first press anchors; a second press in the same
  * hunk completes the range in either order (anchor row 3, then row 1, gives
- * rows 1 to 3); pressing the anchor again clears; a press in another hunk or
- * file starts over there. Presses carry no modifiers, so there is no
- * shift-click to extend with. */
+ * rows 1 to 3), and a second press on the anchored row itself picks that one
+ * row (row 3, then row 3 again, gives rows 3 to 3). A press in another hunk
+ * or file starts over there. Presses carry no modifiers or duration, so there
+ * is no shift-click to extend with and no long press for one line. */
 export function gutterPress(anchor: Anchor, row: HunkRow): GutterPress {
   if (anchor === null || anchor.file !== row.file || anchor.hunk !== row.hunk) {
     return { kind: "anchor", anchor: row };
   }
-  if (anchor.row === row.row) return { kind: "clear" };
   return {
     kind: "range",
     file: row.file,
