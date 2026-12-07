@@ -145,9 +145,11 @@ function summarise(diff: Diff, previous: ReviewFile[] | null, foldLines: number)
   }))
 }
 
-/** What the review note says of an open review; null while none is open. */
+/** What the review note says of the review in the pane; null while none has
+ * opened. A review whose refresh failed keeps its note: the pane still shows
+ * it and its switch, so Claude is still told whether it may commit. */
 function summaryOf(current: Review | null): ReviewSummary | null {
-  if (current === null || current.phase !== 'open' || current.info === null || current.files === null) return null
+  if (current === null || current.info === null || current.files === null) return null
   const info = current.info
 
   return {
@@ -592,11 +594,13 @@ export const register: Register = (on, options) => {
   })
 
   // With the switch off, a git commit Claude runs is refused and the model
-  // reads why. The handler keeps the refusal when the hook itself fails.
+  // reads why. It holds in every phase, opening and failed too, because the
+  // pane shows the switch in every phase. The handler keeps the refusal when
+  // the hook itself fails.
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (isGitCommit(e.command)) {
       const current = await read($, review)
-      if (current !== null && current.phase === 'open' && !current.commits) return { deny: COMMITS_OFF }
+      if (current !== null && !current.commits) return { deny: COMMITS_OFF }
     }
 
     return next(e)

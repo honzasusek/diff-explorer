@@ -992,6 +992,32 @@ test('a refresh that fails says so in a toast, with the hint, and in the pane', 
   await ui.unmount()
 })
 
+test('a refresh that fails keeps the commit guard and the note while the switch reads off', async ($, on) => {
+  const repo = sampleRepo()
+  promptEnters(on)
+  on('tool.call', { tool: 'Bash' }, () => ran())
+  on('tool.call', { tool: 'Edit' }, (_, e) => edited(e))
+  await openSample($, on, { repo })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'commits' })
+  expect((await contextOf($)).join('\n')).toContain('Do not commit in it')
+
+  // git stops answering: the refresh after an Edit fails, and the pane says so.
+  repo.fail = 'fatal: not a git repository (or any of the parent directories): .git'
+  await $.tool.call({ tool: 'Edit', file_path: '/repo/src/payments/client.ts', old_string: 'a', new_string: 'b' })
+  await ui.redraw()
+  expect(await ui.find({ type: 'Text', text: /^Error: not inside a git repository/ })).toBeDefined()
+
+  // The switch still reads off, so a commit is still refused, and the
+  // conversation keeps the note that says so: nothing new goes out.
+  expect((await ui.find({ key: 'commits' }))?.text).toBe('auto-commit: off')
+  expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })).deny).toBe(
+    'Commits are off for this review: the "auto-commit" switch in the diff pane turns them on.',
+  )
+  expect(await contextOf($)).toEqual([])
+  await ui.unmount()
+})
+
 test('a patch the engine cuts at its cap is fetched per file; a file still cut says so in the pane', async ($, on) => {
   mock.clock(on)
   on('ui.status', () => ({ value: undefined }))
