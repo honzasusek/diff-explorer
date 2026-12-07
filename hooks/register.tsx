@@ -187,11 +187,11 @@ async function heldNote($: EngineInterface): Promise<string | null> {
   return Array.isArray(after) ? last.note : null
 }
 
-/** The newest row of the conversation, the one a note that just went out is
- * anchored to; null when the session gave none. A prompt that waits behind a
- * running turn has no row yet, and the anchor is then the row before it: a
- * compaction that drops that one may not have dropped the note, and the note
- * goes again, once too often rather than never. */
+/** The newest row of the conversation, which the note that just went out is
+ * filed under; null when the session gave none. A prompt that waits behind a
+ * running turn has no row yet, so the note is filed under the row before it.
+ * A compaction that drops that row may not have dropped the note, and the
+ * note goes again: once too often rather than never. */
 async function newestRow($: EngineInterface): Promise<string | null> {
   const rows = await $.session.messages({ last: 1 })
   const row = Array.isArray(rows) ? rows[rows.length - 1] : undefined
