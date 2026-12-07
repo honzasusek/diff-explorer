@@ -4,7 +4,6 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { DiffView, Review, ReviewFile, ReviewInfo } from '../types'
 import type { CodeRef, Diff, DiffFile, HunkRow, WorkspaceInfo } from '../core/types.ts'
 import { basketReducer, markStale } from '../core/basket/basketReducer.ts'
-import { isWholeFileFresh } from '../core/basket/wholeFile.ts'
 import { readConfig } from '../core/config.ts'
 import type { Config } from '../core/config.ts'
 import { fileKey, hunkKey } from '../core/diff/layout.ts'
@@ -221,15 +220,7 @@ async function newestRow($: EngineInterface): Promise<string | null> {
 async function staleIds($: EngineInterface, refs: CodeRef[]): Promise<Set<string>> {
   const diff = await openDiff($)
 
-  if (diff === null) return new Set()
-  // A whole-file ref has a rule of its own (core/basket/wholeFile.ts).
-  const ranges = markStale(
-    refs.filter(ref => ref.whole !== true),
-    diff,
-  )
-  const wholes = refs.filter(ref => ref.whole === true && !isWholeFileFresh(ref, diff)).map(ref => ref.id)
-
-  return new Set([...ranges, ...wholes])
+  return diff === null ? new Set() : new Set(markStale(refs, diff))
 }
 
 /** Puts a ref in the Basket and says whether it was new there. */

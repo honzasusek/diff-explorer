@@ -3,6 +3,7 @@
 // first; a Stale Ref is one whose captured lines the Diff no longer holds
 // (ADR-0003), which the band marks rather than re-pointing it.
 import type { CodeRef, Diff, DiffLine } from "../types.ts";
+import { isWholeFileFresh } from "./wholeFile.ts";
 
 export type Basket = CodeRef[];
 
@@ -37,7 +38,9 @@ export function isFresh(ref: CodeRef, diff: Diff): boolean {
   return false;
 }
 
-/** The ids of the Stale Refs in the Basket. */
+/** The ids of the Stale Refs in the Basket. A whole-file ref is not a run of
+ * the Diff's lines, so it has a rule of its own (wholeFile.ts). */
 export function markStale(basket: Basket, diff: Diff): string[] {
-  return basket.filter((ref) => !isFresh(ref, diff)).map((ref) => ref.id);
+  const fresh = (ref: CodeRef) => (ref.whole === true ? isWholeFileFresh(ref, diff) : isFresh(ref, diff));
+  return basket.filter((ref) => !fresh(ref)).map((ref) => ref.id);
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { CodeRef, Diff, DiffLine } from "../types.ts";
+import { markStale } from "./basketReducer.ts";
 import { isWholeFileFresh } from "./wholeFile.ts";
 
 const ctx = (content: string, oldNo: number, newNo: number): DiffLine => ({ type: "context", content, oldNo, newNo });
@@ -30,4 +31,9 @@ test("a change the ref lacks, or one it holds that is gone, makes it stale", () 
 
 test("a line above that moves the numbers makes it stale", () => {
   assert.equal(isWholeFileFresh(ref, diffOf([del("b", 2), add("B", 2), add("new", 3), ctx("c", 3, 4)])), false);
+});
+
+test("markStale judges a whole-file ref by this rule, not as a run of the Diff's lines", () => {
+  assert.deepEqual(markStale([ref], diffOf([del("b", 2), add("B", 2), ctx("c", 3, 3)])), []);
+  assert.deepEqual(markStale([ref], diffOf([del("b", 2), add("B", 2), ctx("c", 3, 3), del("d", 4), add("D", 4)])), [ref.id]);
 });
