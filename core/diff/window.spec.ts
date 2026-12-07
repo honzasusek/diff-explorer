@@ -43,7 +43,7 @@ test("a slice of a hunk numbers its lines as the whole hunk does", () => {
 
 // The sample diff one row a part: client.ts's header at row 0, its hunks at
 // 1 (6 rows) and 7 (4 rows), retry.ts from 11, README.md from 16.
-const layout = layoutDiff(sampleDiff(), new Set(), 0);
+const layout = layoutDiff(sampleDiff());
 const client = sampleDiff().files.find((f) => f.path === CLIENT)!;
 
 test("the window pins the header of the file its top is in, once that header's first row is above it", () => {
@@ -56,7 +56,7 @@ test("the window pins the header of the file its top is in, once that header's f
 });
 
 test("a header of two rows stays pinned only while the file has a row under it", () => {
-  const tall = layoutDiff(sampleDiff(), new Set(), 0, { fileHeader: () => 2, hunkHeader: () => 1, body: (h) => h.lines.map(() => 1) });
+  const tall = layoutDiff(sampleDiff(), [], { fileHeader: Object.fromEntries(sampleDiff().files.map((f) => [f.id, 2])) });
   // client.ts now takes rows 0 to 11: a top of 10 leaves its last row under the header, 11 none.
   assert.equal(stickyFile(tall, 10)?.file.path, CLIENT);
   assert.equal(stickyFile(tall, 11), null);
@@ -64,7 +64,7 @@ test("a header of two rows stays pinned only while the file has a row under it",
 
 test("a folded file is never pinned", () => {
   // Folded, client.ts is its header alone at row 0, and retry.ts starts at row 1.
-  const folded = layoutDiff(sampleDiff(), new Set([client.id]), 0);
+  const folded = layoutDiff(sampleDiff(), [client.id]);
   const pinned = Array.from({ length: folded.rows }, (_, top) => stickyFile(folded, top)?.file.path);
   assert.ok(!pinned.includes(CLIENT));
   assert.equal(pinned[1], undefined);

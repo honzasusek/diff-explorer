@@ -1,12 +1,12 @@
 import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 
 import type { DiffView, Review, ReviewFile } from '../types'
-import type { DiffFile, DiffLine, Hunk, HunkRow, Side } from '../core/types.ts'
+import type { Diff, DiffFile, DiffLine, Hunk, HunkRow, Side } from '../core/types.ts'
 import type { Anchor } from '../core/diff/selection.ts'
 import { DIVIDER, foldCount, packItems } from '../core/diff/head.ts'
 import { layoutDiff } from '../core/diff/layout.ts'
 import { cut, stickyFile, subHunk } from '../core/diff/window.ts'
-import type { FileSlot, HunkSlot, RowMeasure } from '../core/diff/layout.ts'
+import type { FileSlot, HunkSlot, RowCounts } from '../core/diff/layout.ts'
 import { renderHunk, renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { sideBySideBlocks, sideDigits, sideNumber, sideSource } from '../core/diff/sideBySide.ts'
 import type { SideBySideBlock } from '../core/diff/sideBySide.ts'
@@ -260,16 +260,24 @@ function carriedOf(hunk: Hunk, path: string): ReturnType<typeof carriedIn> {
 const ONE_LINE = { add: '@@ -0,0 +1,1 @@\n+', del: '@@ -1,1 +0,0 @@\n-', context: '@@ -1,1 +1,1 @@\n ' } as const
 const ONE_LINE_PREFIX = 4
 
-/** The rows each part takes at `columns` cells, by the rules the drawing follows. */
-function measureAt(columns: number, view: DiffView): RowMeasure {
-  return {
-    fileHeader: (file, folded) => wrapWords(fileHeader(file), fileHeaderRoom(file, folded, columns)).length,
-    hunkHeader: (_, hunk) => wrapWords(renderHunkHeader(hunk), columns - beside('+hunk')).length,
-    body: hunk =>
+/** The rows each part takes at `columns` cells, by the rules the drawing
+ * follows. A folded file shows only its header, so its hunks go unmeasured. */
+function measureAt(diff: Diff, folded: ReadonlySet<string>, columns: number, view: DiffView): RowCounts {
+  const headers: Record<string, number> = {}
+  const hunkHeaders: Record<string, number[]> = {}
+  const bodies: Record<string, number[][]> = {}
+  for (const file of diff.files) {
+    headers[file.id] = wrapWords(fileHeader(file), fileHeaderRoom(file, folded.has(file.id), columns)).length
+    if (folded.has(file.id)) continue
+    hunkHeaders[file.id] = file.hunks.map(hunk => wrapWords(renderHunkHeader(hunk), columns - beside('+hunk')).length)
+    bodies[file.id] = file.hunks.map(hunk =>
       view === 'side-by-side'
         ? sideBySideAt(hunk, columns).pieces.map(piece => Math.max(piece.old.rows, piece.new.rows))
         : lineRows(hunk, columns),
+    )
   }
+
+  return { fileHeader: headers, hunkHeader: hunkHeaders, body: bodies }
 }
 
 /** The gutter label, one row: a mark on the anchored row, then the number
@@ -356,7 +364,7 @@ export function renderPane(
   let pinnedRows = 0
   paneWindow.current = null
   if (diff !== null) {
-    const layout = layoutDiff(diff, folded, 0, measureAt(columns, view))
+    const layout = layoutDiff(diff, [...folded], measureAt(diff, folded, columns, view))
     const maxTop = Math.max(0, layout.rows - windowRows)
     offset = Math.min(Math.max(0, top), maxTop)
     shown = Math.min(windowRows, layout.rows)
