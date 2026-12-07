@@ -73,7 +73,7 @@ export type Review = {
   label: string
   openedAt: number
   /** The head row's switch: whether Claude may commit in this checkout. */
-  commits: boolean
+  autoCommit: boolean
   phase: 'opening' | 'open' | 'failed'
   info: ReviewInfo | null
   files: ReviewFile[] | null
@@ -91,7 +91,7 @@ export type DiffView = 'unified' | 'side-by-side'
 export type ToldNote = {
   session: string
   note: string
-  anchor: string | null
+  newestRow: string | null
 }
 
 declare module 'claude-code' {

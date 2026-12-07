@@ -15,7 +15,7 @@ const review: ReviewSummary = {
     { path: "src/payments/client.ts", status: "modified" },
     { path: "src/payments/retry.ts", status: "added" },
   ],
-  commits: false,
+  autoCommit: false,
 };
 
 test("the note names the review, the base commit, the files and the code_ref format", () => {
@@ -31,7 +31,7 @@ test("the note names the review, the base commit, the files and the code_ref for
   assert.ok(text.includes('stale="true"'));
   assert.ok(text.includes("apply it there unless the request itself names a wider scope."));
   assert.ok(text.endsWith("Do not commit in it: the auto-commit switch in the diff pane is off, and a git commit is refused. Do not push or open a pull request unless they ask."));
-  assert.ok(reviewNote({ ...review, commits: true }).endsWith("Commits in it are allowed, by the auto-commit switch in the diff pane; do not push or open a pull request unless they ask."));
+  assert.ok(reviewNote({ ...review, autoCommit: true }).endsWith("Commits in it are allowed, by the auto-commit switch in the diff pane; do not push or open a pull request unless they ask."));
 });
 
 test("a local target has no title or page; many files end in a count", () => {
@@ -48,7 +48,7 @@ test("a note goes out once, again when the review changes, and a closing note on
   assert.deepEqual(nextNote(review, null), { send: note, told: note });
   assert.deepEqual(nextNote(review, note), { send: null, told: note });
 
-  const switched = { ...review, commits: true };
+  const switched = { ...review, autoCommit: true };
   assert.deepEqual(nextNote(switched, note), { send: reviewNote(switched), told: reviewNote(switched) });
 
   assert.deepEqual(nextNote(null, note), { send: NO_REVIEW_NOTE, told: null });

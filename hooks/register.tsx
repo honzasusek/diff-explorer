@@ -14,7 +14,7 @@ import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff
 import { nextNote } from '../core/prompt/reviewNote.ts'
 import type { ReviewSummary } from '../core/prompt/reviewNote.ts'
 import { isGitCommit } from '../core/workspace/gitCommand.ts'
-import { commitsFor, exploreRequest, isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
+import { autoCommitFor, exploreRequest, isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
 import type { Remembered } from '../core/workspace/recent.ts'
 import { explainError, messageOf } from '../core/workspace/errors.ts'
 import { describeTarget } from '../core/workspace/target.ts'
@@ -34,7 +34,7 @@ import { PANE, cachedDiff, diffCache, paneWindow } from './state.ts'
 // version stored, and a different tag reads as the initial value instead.
 // The atom stays in this file: the validator reads every update's source here.
 const review = atom({ plugin: 'diff-explorer', key: 'review' } as const, null, {
-  shape: 'review-4',
+  shape: 'review-5',
 })
 /** The Basket: the Code Refs the next prompt carries. */
 const basket = atom({ plugin: 'diff-explorer', key: 'basket' } as const, [], { shape: 'basket-1' })
@@ -54,7 +54,7 @@ const top = atom({ plugin: 'diff-explorer', key: 'top' } as const, 0, { shape: '
 /** The review note this conversation was last sent (core/prompt/reviewNote.ts),
  * the session it went to and the row it went out with (heldNote). Null
  * before any note and once the conversation is told no review is open. */
-const told = atom({ plugin: 'diff-explorer', key: 'told' } as const, null, { shape: 'told-2' })
+const told = atom({ plugin: 'diff-explorer', key: 'told' } as const, null, { shape: 'told-3' })
 
 /** Body columns to ask the dock for; the engine caps a dock at 45% of the terminal. */
 const PANE_COLUMNS = 80
@@ -71,7 +71,7 @@ const COMMITS_OFF = 'Commits are off for this review: the "auto-commit" switch i
 
 /** What the store keeps of the open review: the target and the switch. */
 function remembered(current: Review): Remembered {
-  return { target: current.target, baseRef: current.baseRef, commits: current.commits }
+  return { target: current.target, baseRef: current.baseRef, autoCommit: current.autoCommit }
 }
 
 /** The record of the repository the session is in, or nothing: a store that
@@ -142,7 +142,7 @@ function summaryOf(current: Review | null): ReviewSummary | null {
     baseSha: info.baseSha,
     url: info.url,
     files: current.files.map(f => ({ path: f.path, status: f.status })),
-    commits: current.commits,
+    autoCommit: current.autoCommit,
   }
 }
 
@@ -181,8 +181,8 @@ async function openDiff($: EngineInterface): Promise<Diff | null> {
 async function heldNote($: EngineInterface): Promise<string | null> {
   const last = await read($, told)
   if (last === null || last.session !== (await $.session.id())) return null
-  if (last.anchor === null) return last.note
-  const after = await $.session.messages({ after: last.anchor })
+  if (last.newestRow === null) return last.note
+  const after = await $.session.messages({ after: last.newestRow })
 
   return Array.isArray(after) ? last.note : null
 }
@@ -302,7 +302,7 @@ function paneActions($: EngineInterface): PaneActions {
       if (at !== undefined) void update($, top, () => at).catch(log('fold'))
     },
     pressGutter: row => void gutterPressed($, row).catch(log('gutter press')),
-    toggleCommits: () => void toggleCommits($).catch(log('commits switch')),
+    toggleAutoCommit: () => void toggleAutoCommit($).catch(log('auto-commit switch')),
     toggleView: () => void toggleView($).catch(log('view switch')),
     addHunk: (file: DiffFile, index: number) => void addCaptured($, captureHunk(file, index)).catch(log('+hunk')),
     addFile: (file: DiffFile) => void addWholeFile($, file).catch(log('+file')),
@@ -329,13 +329,13 @@ async function refPath($: EngineInterface, file: DiffFile): Promise<void> {
   await addCaptured($, ref)
 }
 
-/** Flips the commits switch and remembers it for the repository. */
-async function toggleCommits($: EngineInterface): Promise<void> {
+/** Flips the Auto-commit Switch and remembers it for the repository. */
+async function toggleAutoCommit($: EngineInterface): Promise<void> {
   const current = await read($, review)
   if (current === null) return
-  const commits = !current.commits
-  await update($, review, r => (r === null ? r : { ...r, commits }))
-  if (current.info !== null) await rememberReview($, { ...current, commits }, current.info.dir)
+  const autoCommit = !current.autoCommit
+  await update($, review, r => (r === null ? r : { ...r, autoCommit }))
+  if (current.info !== null) await rememberReview($, { ...current, autoCommit }, current.info.dir)
 }
 
 /** Flips the pane between unified and side by side and remembers it for
@@ -497,7 +497,7 @@ async function explore($: EngineInterface, args: string, config: Config): Promis
   const opening: Review = {
     target: asked.target,
     baseRef: asked.baseRef,
-    commits: commitsFor(last, asked.target),
+    autoCommit: autoCommitFor(last, asked.target),
     label: describeTarget(asked.target),
     openedAt: await $.clock.now(),
     phase: 'opening',
@@ -538,7 +538,7 @@ async function submitPrompt(
   if (result.drop === undefined) {
     if (refs.length > 0) await update($, basket, () => [])
     if (note.send !== null) {
-      const sent = note.told === null ? null : { session: await $.session.id(), note: note.told, anchor: await newestRow($) }
+      const sent = note.told === null ? null : { session: await $.session.id(), note: note.told, newestRow: await newestRow($) }
       await update($, told, () => sent)
     }
   }
@@ -598,7 +598,7 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (isGitCommit(e.command)) {
       const current = await read($, review)
-      if (current !== null && !current.commits) return { deny: COMMITS_OFF }
+      if (current !== null && !current.autoCommit) return { deny: COMMITS_OFF }
     }
 
     return next(e)

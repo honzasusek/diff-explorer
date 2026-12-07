@@ -937,7 +937,7 @@ test('/diff-explore with no argument reopens the last target of this repository,
     return { value: undefined }
   })
   await openSample($, on, { withStore: false })
-  expect(stored.get('recent')).toEqual({ '/repo': { target: { kind: 'worktree' }, baseRef: null, commits: true } })
+  expect(stored.get('recent')).toEqual({ '/repo': { target: { kind: 'worktree' }, baseRef: null, autoCommit: true } })
   expect(await run($, 'diff-explore')).toBe('Opened working tree: 4 files, +7 −5 against origin/HEAD.')
 })
 
@@ -980,22 +980,22 @@ test('the head row switch turns commits off and on: the note changes and a git c
 
   // The person's own tree starts with commits on.
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect((await ui.find({ key: 'commits' }))?.text).toBe('auto-commit: on')
+  expect((await ui.find({ key: 'auto-commit' }))?.text).toBe('auto-commit: on')
   expect(await section()).toContain('Commits in it are allowed')
   expect((await commit()).deny).toBeUndefined()
 
-  await ui.press({ key: 'commits' })
-  expect((await ui.find({ key: 'commits' }))?.text).toBe('auto-commit: off')
+  await ui.press({ key: 'auto-commit' })
+  expect((await ui.find({ key: 'auto-commit' }))?.text).toBe('auto-commit: off')
   expect(await section()).toContain('Do not commit in it: the auto-commit switch in the diff pane is off')
   expect((await commit()).deny).toBe('Commits are off for this review: the "auto-commit" switch in the diff pane turns them on.')
   expect((await $.tool.call({ tool: 'Bash', command: 'git status' })).deny).toBeUndefined()
-  expect(stored.get('recent')).toEqual({ '/repo': { target: { kind: 'worktree' }, baseRef: null, commits: false } })
+  expect(stored.get('recent')).toEqual({ '/repo': { target: { kind: 'worktree' }, baseRef: null, autoCommit: false } })
 
   // The setting comes back with the repository.
   expect(await run($, 'diff-explore', '.')).toBe('Opened working tree: 4 files, +7 −5 against origin/HEAD.')
   await ui.redraw()
-  expect((await ui.find({ key: 'commits' }))?.text).toBe('auto-commit: off')
-  await ui.press({ key: 'commits' })
+  expect((await ui.find({ key: 'auto-commit' }))?.text).toBe('auto-commit: off')
+  await ui.press({ key: 'auto-commit' })
   expect((await commit()).deny).toBeUndefined()
   await ui.unmount()
 })
@@ -1043,7 +1043,7 @@ test('a refresh that fails keeps the commit guard and the note while the switch 
   on('tool.call', { tool: 'Edit' }, (_, e) => edited(e))
   await openSample($, on, { repo })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.press({ key: 'commits' })
+  await ui.press({ key: 'auto-commit' })
   expect((await contextOf($)).join('\n')).toContain('Do not commit in it')
 
   // git stops answering: the refresh after an Edit fails, and the pane says so.
@@ -1054,7 +1054,7 @@ test('a refresh that fails keeps the commit guard and the note while the switch 
 
   // The switch still reads off, so a commit is still refused, and the
   // conversation keeps the note that says so: nothing new goes out.
-  expect((await ui.find({ key: 'commits' }))?.text).toBe('auto-commit: off')
+  expect((await ui.find({ key: 'auto-commit' }))?.text).toBe('auto-commit: off')
   expect((await $.tool.call({ tool: 'Bash', command: 'git commit -m x' })).deny).toBe(
     'Commits are off for this review: the "auto-commit" switch in the diff pane turns them on.',
   )

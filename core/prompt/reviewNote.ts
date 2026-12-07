@@ -35,7 +35,7 @@ export interface ReviewSummary {
   url: string | null;
   files: readonly { path: string; status: FileStatus }[];
   /** The pane's switch: whether Claude may commit in this checkout. */
-  commits: boolean;
+  autoCommit: boolean;
 }
 
 /** Files named one per line; past this many the rest is a count. */
@@ -65,7 +65,7 @@ export function reviewNote(review: ReviewSummary): string {
     `The diff is measured from commit ${review.baseSha}: \`git diff ${review.baseSha}\` shows it as it stands now, your own edits included.`,
     review.files.length === 0 ? "The diff holds no files." : ["Files in the diff:", ...shown].join("\n"),
     CODE_REF_HELP,
-    review.commits
+    review.autoCommit
       ? "This checkout is the person's review. Commits in it are allowed, by the auto-commit switch in the diff pane; do not push or open a pull request unless they ask."
       : "This checkout is the person's review. Do not commit in it: the auto-commit switch in the diff pane is off, and a git commit is refused. Do not push or open a pull request unless they ask.",
   ].join("\n\n");

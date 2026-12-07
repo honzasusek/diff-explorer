@@ -466,8 +466,8 @@ export function renderRichPane(
             item: <Button key="view" plain label={`side-by-side: ${view === 'side-by-side' ? 'on' : 'off'}`} onPress={() => actions.toggleView()} />,
           },
           {
-            key: 'commits',
-            item: <Button key="commits" plain label={`auto-commit: ${current.commits ? 'on' : 'off'}`} onPress={() => actions.toggleCommits()} />,
+            key: 'auto-commit',
+            item: <Button key="auto-commit" plain label={`auto-commit: ${current.autoCommit ? 'on' : 'off'}`} onPress={() => actions.toggleAutoCommit()} />,
           },
         ].map(({ key, item }) => (
           <Box key={`head:${key}`} flexDirection="row" columnGap={2} alignItems="center">

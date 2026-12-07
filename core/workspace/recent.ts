@@ -10,8 +10,8 @@ export interface Remembered {
   target: Target;
   /** The base ref given on the command line, else null for the default. */
   baseRef: string | null;
-  /** The pane's commits switch as last set; absent from an older record. */
-  commits?: boolean;
+  /** The pane's Auto-commit Switch as last set; absent from an older record. */
+  autoCommit?: boolean;
 }
 
 export type RecentReviews = Record<string, Remembered>;
@@ -34,9 +34,11 @@ export function recentReviews(stored: unknown): RecentReviews {
   if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return out;
   for (const [dir, entry] of Object.entries(stored)) {
     if (typeof entry !== "object" || entry === null) continue;
-    const e = entry as { target?: unknown; baseRef?: unknown; commits?: unknown };
+    // Up to 0.2.24 the switch was stored as `commits`.
+    const e = entry as { target?: unknown; baseRef?: unknown; autoCommit?: unknown; commits?: unknown };
+    const autoCommit = e.autoCommit ?? e.commits;
     if (!isTarget(e.target) || (e.baseRef !== null && typeof e.baseRef !== "string")) continue;
-    out[dir] = { target: e.target, baseRef: e.baseRef, ...(typeof e.commits === "boolean" ? { commits: e.commits } : {}) };
+    out[dir] = { target: e.target, baseRef: e.baseRef, ...(typeof autoCommit === "boolean" ? { autoCommit } : {}) };
   }
   return out;
 }
@@ -71,10 +73,10 @@ function sameTarget(a: Target, b: Target): boolean {
  * repository's record. The record's switch counts only when the record is
  * for the same target. Otherwise the switch starts off for a PR, whose branch
  * is someone else's, and on for the person's own tree or branch. With a
- * record of the working tree at `commits: true`, `commitsFor(record, { kind:
+ * record of the working tree at `autoCommit: true`, `autoCommitFor(record, { kind:
  * "pr", number: 412 })` is false. */
-export function commitsFor(last: Remembered | undefined, target: Target): boolean {
-  if (last?.commits !== undefined && sameTarget(last.target, target)) return last.commits;
+export function autoCommitFor(last: Remembered | undefined, target: Target): boolean {
+  if (last?.autoCommit !== undefined && sameTarget(last.target, target)) return last.autoCommit;
   return target.kind !== "pr";
 }
 

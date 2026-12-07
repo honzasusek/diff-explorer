@@ -54,7 +54,7 @@ export interface PaneActions {
   addHunk(file: DiffFile, hunkIndex: number): void
   addFile(file: DiffFile): void
   /** The head row's switch: whether Claude may commit in this checkout. */
-  toggleCommits(): void
+  toggleAutoCommit(): void
   /** The head row's other switch: unified or side by side. */
   toggleView(): void
   /** The desktop pane's pick mode: draw this hunk (`src-a-ts:2`) a line per row, or none. */
@@ -312,7 +312,7 @@ export function renderPane(
   const files = current.files ?? []
   const columns = e.props.bodyColumns
   const head = headLine(current)
-  const switchLabel = `auto-commit: ${current.commits ? 'on' : 'off'}`
+  const switchLabel = `auto-commit: ${current.autoCommit ? 'on' : 'off'}`
   const viewLabel = `side-by-side: ${view === 'side-by-side' ? 'on' : 'off'}`
   const diff = cachedDiff(info?.key)
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
@@ -336,7 +336,7 @@ export function renderPane(
         ]
       : []),
     { key: 'view', label: viewLabel, dim: false, press: () => actions.toggleView() },
-    { key: 'commits', label: switchLabel, dim: false, press: () => actions.toggleCommits() },
+    { key: 'auto-commit', label: switchLabel, dim: false, press: () => actions.toggleAutoCommit() },
   ]
   const countCells = foldedCount === '' ? 0 : DIVIDER + foldedCount.length
   const buttonCells = buttons.reduce((cells, button) => cells + DIVIDER + button.label.length, 0)

@@ -44,7 +44,9 @@ interface StatusEntry {
   from: string | null;
 }
 
-interface RunOpts {
+/** How the Workspace runs one command: the Runner's options, and the exit
+ * codes that are not failures. */
+interface CommandOptions {
   cwd?: string;
   /** Exit codes that are not failures. */
   ok?: number[];
@@ -190,7 +192,7 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
   let info: WorkspaceInfo | undefined = opened;
   let root: string | undefined = opened?.dir;
 
-  async function run(argv: string[], opts: RunOpts = {}): Promise<RunResult> {
+  async function run(argv: string[], opts: CommandOptions = {}): Promise<RunResult> {
     let res: RunResult;
     try {
       res = await runner.run(argv, { cwd: opts.cwd ?? root ?? cwd, timeoutMs: opts.timeoutMs });
@@ -202,8 +204,8 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
     return res;
   }
 
-  const git = (args: string[], opts?: RunOpts): Promise<RunResult> => run([...GIT, ...args], opts);
-  const out = async (args: string[], opts?: RunOpts): Promise<string> => (await git(args, opts)).stdout.trim();
+  const git = (args: string[], opts?: CommandOptions): Promise<RunResult> => run([...GIT, ...args], opts);
+  const out = async (args: string[], opts?: CommandOptions): Promise<string> => (await git(args, opts)).stdout.trim();
 
   async function status(): Promise<StatusEntry[]> {
     return parseStatus((await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"])).stdout);
