@@ -196,9 +196,16 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
     return parseStatus((await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"])).stdout);
   }
 
-  async function ensureCleanFor(branch: string): Promise<void> {
+  /** Refuses to leave a dirty tree for another branch. The tree is already
+   * on the target when HEAD is on `branch`, or, for a merged pull request
+   * whose branch is gone, when HEAD is detached at its head commit `sha`:
+   * checkoutPr leaves it there, so that is the PR checked out before. A named
+   * branch at that commit does not count, because its edits may be the
+   * person's own. */
+  async function ensureCleanFor(branch: string, sha = ""): Promise<void> {
     const current = await out(["rev-parse", "--abbrev-ref", "HEAD"]);
     if (current === branch) return;
+    if (current === "HEAD" && sha !== "" && (await out(["rev-parse", "HEAD"])) === sha) return;
     if ((await status()).length > 0) {
       throw new WorkspaceError(
         "DirtyCheckout",
@@ -257,7 +264,7 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
     let pr: PRMeta | undefined;
     if (target.kind === "pr") {
       pr = await viewPr(target);
-      await ensureCleanFor(pr.headRefName);
+      await ensureCleanFor(pr.headRefName, pr.headRefOid);
       await checkoutPr(target, pr);
       await git(["fetch", "--quiet", "origin", pr.baseRefName], { timeoutMs: SLOW_MS });
       baseRef = opts.baseRef ?? `origin/${pr.baseRefName}`;

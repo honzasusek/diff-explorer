@@ -230,20 +230,33 @@ test("pull request target: gh pr view, checkout in place, fetch of the base bran
   assert.ok(again.some((c) => c[2] === "view" && c.includes("--repo") && c.includes("acme/widgets")));
 });
 
-test("a merged pull request whose branch is gone is fetched from refs/pull/N/head", async () => {
+test("a merged pull request whose branch is gone is fetched from refs/pull/N/head, and reopens over edits", async () => {
   const { work } = await makeRepos();
   const origin = await sh(work, "git", "remote", "get-url", "origin");
   await sh(origin, "git", "update-ref", "refs/pull/7/head", "feature");
+  const head = await sh(origin, "git", "rev-parse", "feature");
   await sh(origin, "git", "branch", "--delete", "--force", "feature");
+  const merged = JSON.stringify({ ...JSON.parse(PR_JSON), state: "MERGED", headRefOid: head });
   const calls: string[][] = [];
   const runner = withGh(async (argv) => {
-    if (argv[2] === "view") return { exitCode: 0, stdout: PR_JSON, stderr: "" };
+    if (argv[2] === "view") return { exitCode: 0, stdout: merged, stderr: "" };
     return { exitCode: 1, stdout: "", stderr: "fatal: couldn't find remote ref refs/heads/feature\nfailed to run git: exit status 128" };
   }, calls);
   const info = await createWorkspace(runner, work).open({ kind: "pr", number: 7 });
-  assert.equal(info.headSha, await sh(origin, "git", "rev-parse", "refs/pull/7/head"));
+  assert.equal(info.headSha, head);
   assert.equal(await sh(work, "git", "rev-parse", "--abbrev-ref", "HEAD"), "HEAD");
   assert.ok(calls.some((c) => c[0] === "git" && c.includes("fetch") && c.includes("origin") && c.includes("refs/pull/7/head")));
+
+  // An edit leaves the tree dirty while HEAD is detached at the PR's head:
+  // that is the PR already checked out, so reopening it keeps the edit.
+  writeFileSync(join(work, "keep.txt"), "edited\n");
+  const again = await createWorkspace(runner, work).open({ kind: "pr", number: 7 });
+  assert.equal(again.headSha, head);
+  assert.equal(readFileSync(join(work, "keep.txt"), "utf8"), "edited\n");
+
+  // Detached anywhere else, the dirty tree still blocks the checkout.
+  await sh(work, "git", "checkout", "--quiet", "--detach", "main");
+  await assert.rejects(createWorkspace(runner, work).open({ kind: "pr", number: 7 }), code("DirtyCheckout"));
 });
 
 test("a dirty tree on another branch blocks a pull request checkout", async () => {
