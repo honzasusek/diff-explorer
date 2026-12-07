@@ -90,4 +90,4 @@ The way the pane draws a Diff when its `side-by-side` switch is on: the old file
 _Avoid_: split view, two-column mode
 
 **Recent**:
-A previously opened Review Target that can be reopened from the start screen.
+The last Review Target opened in a repository, kept in the mod's store, which `/diff-explore` with no argument reopens.
