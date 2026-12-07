@@ -1,13 +1,14 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { DiffView, Review, ReviewFile, ReviewInfo } from '../types'
+import type { DiffView, Review, ReviewInfo } from '../types'
 import type { CodeRef, Diff, DiffFile, HunkRow, WorkspaceInfo } from '../core/types.ts'
 import { basketReducer, markStale } from '../core/basket/basketReducer.ts'
 import { readConfig } from '../core/config.ts'
 import type { Config } from '../core/config.ts'
+import { summariseFiles } from '../core/diff/fileList.ts'
 import { fileKey, hunkKey } from '../core/diff/layout.ts'
-import { topFor } from '../core/diff/window.ts'
+import { scrolledTop, topFor } from '../core/diff/window.ts'
 import { hunkOfRef, promptWithRefs, refLabel, refsInText, suggestRefs } from '../core/diff/refs.ts'
 import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff/selection.ts'
 import { nextNote } from '../core/prompt/reviewNote.ts'
@@ -117,24 +118,6 @@ function toWorkspaceInfo(info: ReviewInfo): WorkspaceInfo {
     baseSha: info.baseSha,
     headSha: info.headSha,
   }
-}
-
-/** The file list for the state. A fold the person toggled survives a refresh;
- * a file seen for the first time starts folded when its changed lines pass
- * `foldLines`. */
-function summarise(diff: Diff, previous: ReviewFile[] | null, foldLines: number): ReviewFile[] {
-  const before = new Map((previous ?? []).map(f => [f.id, f]))
-
-  return diff.files.map(f => ({
-    id: f.id,
-    path: f.path,
-    status: f.status,
-    additions: f.additions,
-    deletions: f.deletions,
-    binary: f.binary,
-    dirty: f.dirty === true,
-    folded: before.get(f.id)?.folded ?? f.additions + f.deletions > foldLines,
-  }))
 }
 
 /** What the review note says of the review in the pane; null while none has
@@ -270,20 +253,6 @@ async function gutterPressed($: EngineInterface, row: HunkRow): Promise<void> {
   if (file !== undefined) await addCaptured($, captureRows(file, press.hunk, press.from, press.to))
 }
 
-/** Rows a scroll moves the terminal pane's window. A wheel tick or an arrow
- * moves as asked. The engine asks a page key for the pane's whole body, so
- * the window moves its own height; Home and End ask for the whole tree, one
- * row more for the spare row, so the window goes to the diff's end. With a
- * body of 30 rows and a window of 26 over 500 rows: `scrollStep(-1, 30, 31,
- * 26, 474)` is -1, `scrollStep(30, 30, 31, 26, 474)` 26, `scrollStep(31, 30,
- * 31, 26, 474)` 474. */
-export function scrollStep(by: number, bodyRows: number, contentRows: number, windowRows: number, maxTop: number): number {
-  if (contentRows > bodyRows && Math.abs(by) === contentRows) return Math.sign(by) * maxTop
-  if (Math.abs(by) >= bodyRows) return Math.sign(by) * windowRows
-
-  return by
-}
-
 /** Scrolls the pane to where a ref's lines are now: its hunk, or the file
  * header when the file is folded or the line is gone. */
 async function showRef($: EngineInterface, ref: CodeRef): Promise<void> {
@@ -409,7 +378,7 @@ async function openCurrent($: EngineInterface, current: Review, config: Config):
       ...current,
       phase: 'open',
       info: toInfo(info),
-      files: summarise(diff, null, config.foldLines),
+      files: summariseFiles(diff, null, config.foldLines),
       additions: diff.additions,
       deletions: diff.deletions,
       error: null,
@@ -451,7 +420,7 @@ async function refresh($: EngineInterface, config: Config): Promise<void> {
     const refreshed = (r: Review): Review => ({
       ...r,
       phase: 'open',
-      files: summarise(diff, r.files, config.foldLines),
+      files: summariseFiles(diff, r.files, config.foldLines),
       additions: diff.additions,
       deletions: diff.deletions,
       error: null,
@@ -678,9 +647,8 @@ export const register: Register = (on, options) => {
   on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     const window = paneWindow.current
     if (window === null || e.contentRows > e.bodyRows + 1) return next(e)
-    const step = scrollStep(e.by, e.bodyRows, e.contentRows, window.windowRows, window.maxTop)
-    const now = Math.min(await read($, top), window.maxTop)
-    const moved = Math.min(Math.max(0, now + step), window.maxTop)
+    const now = await read($, top)
+    const moved = scrolledTop(now, e, window)
     if (moved !== now) await update($, top, () => moved)
 
     return {}

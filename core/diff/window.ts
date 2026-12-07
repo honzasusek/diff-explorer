@@ -85,3 +85,25 @@ export function topFor(layout: Layout, key: string): number | undefined {
   }
   return undefined;
 }
+
+/** Where the terminal pane's window starts after a scroll of `by` rows from
+ * `top`, kept between 0 and `maxTop`. A wheel tick or an arrow moves as
+ * asked. The engine asks a page key for the pane's whole body (`bodyRows`),
+ * so the window moves its own height (`windowRows`); Home and End ask for
+ * the whole tree, the body and the spare row (`contentRows`), so the window
+ * goes to either end. With a body of 30 rows, a window of 26 and maxTop 474,
+ * from row 100: by -1 gives 99, by 30 gives 126, by 31 gives 474, by -31 0. */
+export function scrolledTop(
+  top: number,
+  scroll: { by: number; bodyRows: number; contentRows: number },
+  window: { windowRows: number; maxTop: number },
+): number {
+  const { by, bodyRows, contentRows } = scroll;
+  const step =
+    contentRows > bodyRows && Math.abs(by) === contentRows
+      ? Math.sign(by) * window.maxTop
+      : Math.abs(by) >= bodyRows
+        ? Math.sign(by) * window.windowRows
+        : by;
+  return Math.min(Math.max(0, Math.min(top, window.maxTop) + step), window.maxTop);
+}

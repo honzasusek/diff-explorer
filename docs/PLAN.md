@@ -74,6 +74,7 @@ The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff 
  │               target  recent  gitCommand  errors  steps                 │
  │   diff/       parser  patchRenderer  locate  selection  refs            │
  │               highlight  sideBySide  wrap  layout  window               │
+ │               head  fileList                                            │
  │   basket/     basketReducer  wholeFile  (add, remove, clear, stale)     │
  │   prompt/     reviewNote                                                │
  │   types.ts  config.ts                                                   │

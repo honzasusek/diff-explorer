@@ -3,6 +3,7 @@ import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 import type { DiffView, Review, ReviewFile } from '../types'
 import type { DiffFile, DiffLine, Hunk, HunkRow, Side } from '../core/types.ts'
 import type { Anchor } from '../core/diff/selection.ts'
+import { DIVIDER, foldCount, packItems } from '../core/diff/head.ts'
 import { layoutDiff } from '../core/diff/layout.ts'
 import { cut, stickyFile, subHunk } from '../core/diff/window.ts'
 import type { FileSlot, HunkSlot, RowMeasure } from '../core/diff/layout.ts'
@@ -72,36 +73,6 @@ const WIDE_REACH = 500
 
 /** Cells the head's text keeps beside its buttons before they move under it. */
 const HEAD_ROOM = 20
-
-/** Cells between two of the head's items: a space, the `|` divider, a space. */
-const DIVIDER = 3
-
-/** The head's buttons, packed into rows of `width` cells with a divider
- * between two on a row: at 30 cells, `['fold all', 'unfold all',
- * 'side-by-side: off']` packs as `[['fold all', 'unfold all'],
- * ['side-by-side: off']]`. A label wider than a row gets a row of its own. */
-export function packItems<T extends { label: string }>(items: readonly T[], width: number): T[][] {
-  const rows: T[][] = []
-  let used = 0
-  for (const item of items) {
-    const row = rows[rows.length - 1]
-    if (row !== undefined && used + DIVIDER + item.label.length <= width) {
-      row.push(item)
-      used += DIVIDER + item.label.length
-    } else {
-      rows.push([item])
-      used = item.label.length
-    }
-  }
-
-  return rows
-}
-
-/** What fold all and unfold all would change: a button that would change
- * nothing is drawn dim. */
-export function foldState(folded: number, foldable: number): { canFold: boolean; canUnfold: boolean } {
-  return { canFold: folded < foldable, canUnfold: folded > 0 }
-}
 
 const BADGES: Record<ReviewFile['status'], string> = {
   added: 'A',
@@ -340,23 +311,21 @@ export function renderPane(
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
   // Of the files that have hunks to fold, how many are folded: `1/3 folded`.
   // Empty until the diff has loaded.
-  const foldable = diff === null ? [] : diff.files.filter(file => file.hunks.length > 0)
-  const foldedNow = foldable.filter(file => folded.has(file.id)).length
-  const foldedCount = diff === null ? '' : `${foldedNow}/${foldable.length} folded`
+  const count = foldCount(diff?.files ?? [], [...folded])
+  const foldedCount = diff === null ? '' : `${count.folded}/${count.foldable} folded`
   // The head reads `working tree . a1b2c3d -> main | 1/3 folded | fold all |
   // unfold all | side-by-side: off | auto-commit: on` (a middle dot and an
-  // arrow in the pane), a divider between two items. The buttons sit on the head's row while its text keeps HEAD_ROOM
-  // cells; in a narrower pane they move under it, packed into as many rows
-  // as they need. The fold count stays beside the head either way. The fold
+  // arrow in the pane), a divider between two items. The buttons sit on the
+  // head's row while its text keeps HEAD_ROOM cells; in a narrower pane they
+  // move under it, packed into as many rows as they need. The fold count stays beside the head either way. The fold
   // buttons wait for the diff, which says what there is to fold. The head's
   // rows are a band (BAND); the status line under them is not, so the head
   // and the first file's band stay apart.
-  const { canFold, canUnfold } = foldState(foldedNow, foldable.length)
   const buttons = [
-    ...(foldable.length > 0
+    ...(count.foldable > 0
       ? [
-          { key: 'fold-all', label: 'fold all', dim: !canFold, press: () => actions.foldAll(true) },
-          { key: 'unfold-all', label: 'unfold all', dim: !canUnfold, press: () => actions.foldAll(false) },
+          { key: 'fold-all', label: 'fold all', dim: !count.canFold, press: () => actions.foldAll(true) },
+          { key: 'unfold-all', label: 'unfold all', dim: !count.canUnfold, press: () => actions.foldAll(false) },
         ]
       : []),
     { key: 'view', label: viewLabel, dim: false, press: () => actions.toggleView() },

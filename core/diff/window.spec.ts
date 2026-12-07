@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { DiffLine, Hunk } from "../types.ts";
 import { renderHunkHeader } from "./patchRenderer.ts";
 import { fileKey, hunkKey, layoutDiff } from "./layout.ts";
-import { cut, stickyFile, subHunk, topFor } from "./window.ts";
+import { cut, scrolledTop, stickyFile, subHunk, topFor } from "./window.ts";
 import { CLIENT, sampleDiff } from "../testing/sample.ts";
 
 const ctx = (content: string, oldNo: number, newNo: number): DiffLine => ({ type: "context", content, oldNo, newNo });
@@ -76,4 +76,19 @@ test("a hunk shows under its file's pinned header; a file and its first hunk sho
   assert.equal(topFor(layout, hunkKey(client.id, 0)), 0);
   assert.equal(topFor(layout, fileKey(client.id)), 0);
   assert.equal(topFor(layout, "hunk:nope:0"), undefined);
+});
+
+test("a scroll moves the window as asked, a page its own height, Home and End to either end", () => {
+  const window = { windowRows: 26, maxTop: 474 };
+  const scroll = (by: number) => ({ by, bodyRows: 30, contentRows: 31 });
+  assert.equal(scrolledTop(100, scroll(-1), window), 99);
+  assert.equal(scrolledTop(100, scroll(3), window), 103);
+  assert.equal(scrolledTop(100, scroll(30), window), 126);
+  assert.equal(scrolledTop(100, scroll(-30), window), 74);
+  assert.equal(scrolledTop(100, scroll(31), window), 474);
+  assert.equal(scrolledTop(100, scroll(-31), window), 0);
+  // It stays inside the diff, from a top past the end too.
+  assert.equal(scrolledTop(470, scroll(30), window), 474);
+  assert.equal(scrolledTop(2, scroll(-3), window), 0);
+  assert.equal(scrolledTop(600, scroll(-1), window), 473);
 });

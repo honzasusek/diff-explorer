@@ -3,11 +3,12 @@ import type { EngineInterface, RenderElement, RenderInput } from 'claude-code'
 import type { DiffView, Review } from '../types'
 import type { DiffFile, DiffLine, Hunk } from '../core/types.ts'
 import type { Anchor } from '../core/diff/selection.ts'
+import { foldCount } from '../core/diff/head.ts'
 import { renderHunkHeader } from '../core/diff/patchRenderer.ts'
 import { sideBySideBlocks } from '../core/diff/sideBySide.ts'
 import { highlightLine, languageOf } from '../core/diff/highlight.ts'
 import type { Language, LineState, Piece, TokenKind } from '../core/diff/highlight.ts'
-import { fileHeader, foldLabel, foldState, headLine, pathAt, plural, statusLine } from './pane.tsx'
+import { fileHeader, foldLabel, headLine, pathAt, plural, statusLine } from './pane.tsx'
 import type { PaneActions } from './pane.tsx'
 import { diffCache } from './state.ts'
 
@@ -198,10 +199,8 @@ export function renderRichPane(
   const cached = diffCache.current
   const diff = info !== null && cached !== null && cached.key === info.key ? cached.diff : null
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
-  const foldable = diff === null ? [] : diff.files.filter(file => file.hunks.length > 0)
-  const foldedNow = foldable.filter(file => folded.has(file.id)).length
-  const foldedCount = `${foldedNow}/${foldable.length} folded`
-  const { canFold, canUnfold } = foldState(foldedNow, foldable.length)
+  const count = foldCount(diff?.files ?? [], [...folded])
+  const foldedCount = `${count.folded}/${count.foldable} folded`
 
   /** A piece in its colour: a nested Text, or the bare string when plain. */
   const paint = (piece: Piece) => {
@@ -451,15 +450,15 @@ export function renderRichPane(
         <Text weight="semibold">{headLine(current)}</Text>
         {[
           ...(diff !== null ? [{ key: 'count', item: <Text dimColor>{foldedCount}</Text> }] : []),
-          ...(foldable.length > 0
+          ...(count.foldable > 0
             ? [
                 {
                   key: 'fold-all',
-                  item: <Button key="fold-all" plain dimColor={!canFold} label="fold all" onPress={() => actions.foldAll(true)} />,
+                  item: <Button key="fold-all" plain dimColor={!count.canFold} label="fold all" onPress={() => actions.foldAll(true)} />,
                 },
                 {
                   key: 'unfold-all',
-                  item: <Button key="unfold-all" plain dimColor={!canUnfold} label="unfold all" onPress={() => actions.foldAll(false)} />,
+                  item: <Button key="unfold-all" plain dimColor={!count.canUnfold} label="unfold all" onPress={() => actions.foldAll(false)} />,
                 },
               ]
             : []),
