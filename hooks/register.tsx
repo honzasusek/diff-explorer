@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { Args, EngineInterface, EventResult, Next, Register } from 'claude-code'
 
 import type { DiffView, Review, ReviewInfo } from '../types'
 import type { CodeRef, Diff, DiffFile, HunkRow, WorkspaceInfo } from '../core/types.ts'
@@ -14,10 +14,10 @@ import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff
 import { nextNote } from '../core/prompt/reviewNote.ts'
 import type { ReviewSummary } from '../core/prompt/reviewNote.ts'
 import { isGitCommit } from '../core/workspace/gitCommand.ts'
-import { commitsFor, isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
+import { commitsFor, exploreRequest, isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
 import type { Remembered } from '../core/workspace/recent.ts'
 import { explainError } from '../core/workspace/errors.ts'
-import { describeTarget, parseTarget } from '../core/workspace/target.ts'
+import { describeTarget } from '../core/workspace/target.ts'
 import { createWorkspace } from '../core/workspace/workspace.ts'
 import { renderBand } from './band.tsx'
 import type { BandActions } from './band.tsx'
@@ -433,87 +433,129 @@ async function refresh($: EngineInterface, config: Config): Promise<void> {
   }
 }
 
+/** The slash commands, registered at every session start. */
+async function registerCommands($: EngineInterface): Promise<void> {
+  await $.command.register({
+    name: 'diff-explore',
+    description: 'Open a pull request or branch diff in a pane beside the chat',
+    argumentHint: '<number | url | owner/repo#n | branch | .> [base ref]',
+  })
+  await $.command.register({
+    name: 'diff-add',
+    description: 'Add the lines selected in the diff pane to the refs for the next prompt',
+  })
+  await $.command.register({
+    name: 'diff-ref',
+    description: 'Add a typed line range of the diff to the refs for the next prompt',
+    argumentHint: 'path:from-to [old]',
+  })
+  await $.command.register({
+    name: 'diff-refs',
+    description: 'List the refs waiting for the next prompt, or clear them',
+    argumentHint: '[clear]',
+  })
+  await $.command.register({
+    name: 'diff-revert',
+    description: 'Restore a file Claude edited to its committed version, after a confirmation',
+    argumentHint: '<path>',
+  })
+}
+
+/** Puts `next` in the pane, or no review, and drops what belonged to the one
+ * before: the cached Diff, the Basket and the gutter anchor. */
+async function replaceReview($: EngineInterface, next: Review | null): Promise<void> {
+  diffCache.current = null
+  await update($, review, () => next)
+  await update($, basket, () => [])
+  await update($, anchor, () => null)
+}
+
+/** A session's start: the commands, the remembered view, and a review kept
+ * from before a reload, which comes back unless the session now runs outside
+ * its checkout. This build raises no event for a directory change, so the
+ * start is where it shows. */
+async function startSession($: EngineInterface, cwd: string, config: Config): Promise<void> {
+  await registerCommands($)
+  const remembered = await storedView($)
+  await update($, view, () => remembered)
+  const current = await read($, review)
+  if (current !== null && current.info !== null && !isInside(cwd, current.info.dir)) {
+    await replaceReview($, null)
+  } else if (current !== null) {
+    void openPane($, config)
+    void refresh($, config)
+  }
+}
+
+/** /diff-explore: opens what its arguments name (core/workspace/recent.ts),
+ * in a pane with a fresh Basket and its window at the top, and says how it
+ * went. */
+async function explore($: EngineInterface, args: string, config: Config): Promise<string> {
+  const last = await lastReview($)
+  const asked = exploreRequest(args, last)
+  if ('refused' in asked) return asked.refused === 'nothing-to-reopen' ? `Nothing to reopen here. ${EXPLORE_USAGE}` : EXPLORE_USAGE
+  const opening: Review = {
+    target: asked.target,
+    baseRef: asked.baseRef,
+    commits: commitsFor(last, asked.target),
+    label: describeTarget(asked.target),
+    openedAt: await $.clock.now(),
+    phase: 'opening',
+    info: null,
+    files: null,
+    additions: 0,
+    deletions: 0,
+    error: null,
+  }
+  await replaceReview($, opening)
+  await update($, top, () => 0)
+  await openPane($, config)
+
+  return openCurrent($, opening, config)
+}
+
+/** A prompt as it enters. The refs ride along as code_ref blocks after the
+ * prompt's own words and a lead-in saying they are what the request is about,
+ * the Basket's first and then those typed as #path:from-to tokens, and the
+ * Basket empties once the prompt has entered. The review note
+ * (core/prompt/reviewNote.ts) rides beside the prompt as context the person
+ * never sees, whenever the conversation lacks the current one. A slash
+ * command's line and a hidden prompt take neither, so they pass untouched. */
+async function submitPrompt(
+  $: EngineInterface,
+  e: Args<'prompt.submit'>,
+  next: Next<'prompt.submit'>,
+): Promise<EventResult<'prompt.submit'>> {
+  if (e.command !== undefined || e.isMeta === true) return next(e)
+  const diff = await openDiff($)
+  const typed = diff === null ? { refs: [], errors: [] } : refsInText(diff, e.text)
+  for (const error of typed.errors) $.ui.toast(error)
+  const refs = typed.refs.reduce((all, ref) => basketReducer(all, { type: 'add', ref }), await read($, basket))
+  const note = nextNote(summaryOf(await read($, review)), await heldNote($))
+  if (refs.length === 0 && note.send === null) return next(e)
+  const text = refs.length === 0 ? e.text : promptWithRefs(e.text, refs, await staleIds($, refs))
+  const result = await next(note.send === null ? { ...e, text } : { ...e, text, context: [...(e.context ?? []), note.send] })
+  if (result.drop === undefined) {
+    if (refs.length > 0) await update($, basket, () => [])
+    if (note.send !== null) {
+      const sent = note.told === null ? null : { session: await $.session.id(), note: note.told, anchor: await newestRow($) }
+      await update($, told, () => sent)
+    }
+  }
+
+  return result
+}
+
 export const register: Register = (on, options) => {
   const config = readConfig(options)
 
   on('session.start', async ($, e, next) => {
-    await $.command.register({
-      name: 'diff-explore',
-      description: 'Open a pull request or branch diff in a pane beside the chat',
-      argumentHint: '<number | url | owner/repo#n | branch | .> [base ref]',
-    })
-    await $.command.register({
-      name: 'diff-add',
-      description: 'Add the lines selected in the diff pane to the refs for the next prompt',
-    })
-    await $.command.register({
-      name: 'diff-ref',
-      description: 'Add a typed line range of the diff to the refs for the next prompt',
-      argumentHint: 'path:from-to [old]',
-    })
-    await $.command.register({
-      name: 'diff-refs',
-      description: 'List the refs waiting for the next prompt, or clear them',
-      argumentHint: '[clear]',
-    })
-    await $.command.register({
-      name: 'diff-revert',
-      description: 'Restore a file Claude edited to its committed version, after a confirmation',
-      argumentHint: '<path>',
-    })
-    const remembered = await storedView($)
-    await update($, view, () => remembered)
-    // A review kept from before a reload comes back, unless the session now
-    // runs outside its checkout: this build raises no event for a directory
-    // change, so the start is where it shows.
-    const current = await read($, review)
-    if (current !== null && current.info !== null && !isInside(e.cwd, current.info.dir)) {
-      diffCache.current = null
-      await update($, review, () => null)
-      await update($, basket, () => [])
-      await update($, anchor, () => null)
-    } else if (current !== null) {
-      void openPane($, config)
-      void refresh($, config)
-    }
+    await startSession($, e.cwd, config)
 
     return next(e)
   })
 
-  on('command.run', { command: 'diff-explore' }, async ($, e) => {
-    const [first = '', typedBase] = e.args.trim().split(/\s+/)
-    let target = parseTarget(first)
-    let baseRef = typedBase ?? null
-    const last = await lastReview($)
-    if (first === '') {
-      // No argument: the last target opened in this repository.
-      if (last === undefined) return { text: `Nothing to reopen here. ${EXPLORE_USAGE}` }
-      target = last.target
-      baseRef = last.baseRef
-    }
-    if (!target) return { text: EXPLORE_USAGE }
-    const opening: Review = {
-      target,
-      baseRef,
-      commits: commitsFor(last, target),
-      label: describeTarget(target),
-      openedAt: await $.clock.now(),
-      phase: 'opening',
-      info: null,
-      files: null,
-      additions: 0,
-      deletions: 0,
-      error: null,
-    }
-    diffCache.current = null
-    await update($, review, () => opening)
-    await update($, basket, () => [])
-    await update($, anchor, () => null)
-    await update($, top, () => 0)
-    await openPane($, config)
-
-    return { text: await openCurrent($, opening, config) }
-  })
+  on('command.run', { command: 'diff-explore' }, async ($, e) => ({ text: await explore($, e.args, config) }))
 
   on('command.run', { command: 'diff-add' }, async $ => ({
     text: await runAdd($, await openDiff($), ref => addRef($, ref)),
@@ -603,33 +645,8 @@ export const register: Register = (on, options) => {
     return result
   })
 
-  // The refs ride along as code_ref blocks after the prompt's own words and
-  // a lead-in saying they are what the request is about, the Basket's first
-  // and then those typed as #path:from-to tokens, and the Basket empties
-  // once the prompt has entered. The review note (core/prompt/reviewNote.ts)
-  // rides beside the prompt as context the person never sees, whenever the
-  // conversation lacks the current one. A slash command's line and a hidden
-  // prompt take neither, so they pass untouched.
-  on('prompt.submit', async ($, e, next) => {
-    if (e.command !== undefined || e.isMeta === true) return next(e)
-    const diff = await openDiff($)
-    const typed = diff === null ? { refs: [], errors: [] } : refsInText(diff, e.text)
-    for (const error of typed.errors) $.ui.toast(error)
-    const refs = typed.refs.reduce((all, ref) => basketReducer(all, { type: 'add', ref }), await read($, basket))
-    const note = nextNote(summaryOf(await read($, review)), await heldNote($))
-    if (refs.length === 0 && note.send === null) return next(e)
-    const text = refs.length === 0 ? e.text : promptWithRefs(e.text, refs, await staleIds($, refs))
-    const result = await next(note.send === null ? { ...e, text } : { ...e, text, context: [...(e.context ?? []), note.send] })
-    if (result.drop === undefined) {
-      if (refs.length > 0) await update($, basket, () => [])
-      if (note.send !== null) {
-        const sent = note.told === null ? null : { session: await $.session.id(), note: note.told, anchor: await newestRow($) }
-        await update($, told, () => sent)
-      }
-    }
-
-    return result
-  })
+  // A prompt takes the refs and the review note along (submitPrompt).
+  on('prompt.submit', ($, e, next) => submitPrompt($, e, next))
 
   // The terminal draws in character rows, which pane.tsx counts; every other
   // surface draws in pixels, where paneRich.tsx gives each diff line a row.

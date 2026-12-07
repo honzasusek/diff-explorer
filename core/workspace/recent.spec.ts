@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { commitsFor, isInside, recentFor, recentReviews, remember } from "./recent.ts";
+import { commitsFor, exploreRequest, isInside, recentFor, recentReviews, remember } from "./recent.ts";
 
 const pay = { target: { kind: "pr" as const, number: 412 }, baseRef: null };
 const web = { target: { kind: "worktree" as const }, baseRef: "main", commits: false };
@@ -51,4 +51,13 @@ test("commitsFor takes the remembered switch only for the same target, else off 
   assert.equal(commitsFor(undefined, pr412), false);
   assert.equal(commitsFor(undefined, worktree), true);
   assert.equal(commitsFor({ target: pr412, baseRef: null }, pr412), false);
+});
+
+test("exploreRequest reads a target and a base ref, else reopens the last target here", () => {
+  const last = { target: { kind: "branch" as const, name: "feature" }, baseRef: "develop" };
+  assert.deepEqual(exploreRequest("412 main", last), { target: { kind: "pr", number: 412 }, baseRef: "main" });
+  assert.deepEqual(exploreRequest("  .  ", last), { target: { kind: "worktree" }, baseRef: null });
+  assert.deepEqual(exploreRequest("", last), { target: last.target, baseRef: "develop" });
+  assert.deepEqual(exploreRequest("", undefined), { refused: "nothing-to-reopen" });
+  assert.deepEqual(exploreRequest("what?", last), { refused: "unusable" });
 });

@@ -3,6 +3,7 @@
 // the repository's root directory. The record for a session is the one whose
 // root is the session's directory or holds it: with `{ "/work/pay": ... }`
 // both "/work/pay" and "/work/pay/src" find it and "/work/payroll" does not.
+import { parseTarget } from "./target.ts";
 import type { Target } from "./target.ts";
 
 export interface Remembered {
@@ -75,4 +76,19 @@ function sameTarget(a: Target, b: Target): boolean {
 export function commitsFor(last: Remembered | undefined, target: Target): boolean {
   if (last?.commits !== undefined && sameTarget(last.target, target)) return last.commits;
   return target.kind !== "pr";
+}
+
+/** What `/diff-explore <args>` asks to open: the target the first word names
+ * and the base ref after it, or, with nothing typed, the last target of this
+ * repository with its base ref. `"412 main"` gives PR 412 against main;
+ * `""` gives the record's target, or `nothing-to-reopen` with no record;
+ * a first word that names no target is `unusable`. */
+export function exploreRequest(
+  args: string,
+  last: Remembered | undefined,
+): { target: Target; baseRef: string | null } | { refused: "nothing-to-reopen" | "unusable" } {
+  const [first = "", typedBase] = args.trim().split(/\s+/);
+  if (first === "") return last === undefined ? { refused: "nothing-to-reopen" } : { target: last.target, baseRef: last.baseRef };
+  const target = parseTarget(first);
+  return target === undefined ? { refused: "unusable" } : { target, baseRef: typedBase ?? null };
 }
