@@ -59,6 +59,9 @@ export interface PRMeta {
   author: string;
   url: string;
   baseRefName: string;
+  /** The base branch's commit the PR is measured against; GitHub keeps the
+   * one it was merged onto once the PR is merged. */
+  baseRefOid: string;
   headRefName: string;
   headRefOid: string;
   state: string;

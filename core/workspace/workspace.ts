@@ -33,7 +33,7 @@ const SLOW_MS = 600_000;
 const DIFF_MS = 120_000;
 /** Context lines that cover any file: git's largest count. */
 const ALL_CONTEXT = 2_147_483_647;
-const PR_FIELDS = "number,title,body,author,url,baseRefName,headRefName,headRefOid,state,isDraft,additions,deletions,changedFiles";
+const PR_FIELDS = "number,title,body,author,url,baseRefName,baseRefOid,headRefName,headRefOid,state,isDraft,additions,deletions,changedFiles";
 const BASE_CANDIDATES = ["origin/HEAD", "main", "master"];
 
 interface StatusEntry {
@@ -155,6 +155,7 @@ function toPrMeta(raw: unknown): PRMeta {
     author: typeof author === "object" && author !== null ? str(author as Record<string, unknown>, "login") : "",
     url,
     baseRefName: str(o, "baseRefName"),
+    baseRefOid: str(o, "baseRefOid"),
     headRefName: str(o, "headRefName"),
     headRefOid: str(o, "headRefOid"),
     state: str(o, "state"),
@@ -272,12 +273,25 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
     await git(["checkout", "--quiet", "--detach", "FETCH_HEAD"]);
   }
 
+  /** Where a merged PR is measured from: the base commit it was merged onto.
+   * Once merged, its head is part of the base branch, so the merge-base with
+   * that branch today is the head itself and the Diff would be empty. GitHub
+   * keeps that commit as baseRefOid. Undefined for a PR that is not merged,
+   * or when this checkout lacks the commit (a base branch pushed over since),
+   * and the base branch as it is now serves. */
+  async function mergedBase(pr: PRMeta): Promise<string | undefined> {
+    if (pr.state !== "MERGED" || pr.baseRefOid === "") return undefined;
+    const res = await git(["rev-parse", "--verify", "--quiet", `${pr.baseRefOid}^{commit}`], { ok: [1] });
+    return res.exitCode === 0 ? pr.baseRefOid : undefined;
+  }
+
   async function open(target: Target, opts: OpenOptions = {}): Promise<WorkspaceInfo> {
     root = await out(["rev-parse", "--show-toplevel"], { cwd });
     let kind: WorkspaceInfo["kind"];
     let key: string;
     let baseRef: string;
     let pr: PRMeta | undefined;
+    let mergedOnto: string | undefined;
     if (target.kind === "pr") {
       // A PR named with its repository must be of a repository this checkout
       // has as a remote: `gh pr checkout --repo` would otherwise check another
@@ -296,6 +310,7 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
       await checkoutPr(target, pr);
       await git(["fetch", "--quiet", "origin", pr.baseRefName], { timeoutMs: SLOW_MS });
       baseRef = opts.baseRef ?? `origin/${pr.baseRefName}`;
+      if (opts.baseRef === undefined) mergedOnto = await mergedBase(pr);
       kind = "pr";
       key = `pr:${pr.owner}/${pr.repo}#${pr.number}`;
     } else {
@@ -307,7 +322,7 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
       kind = "local";
       key = `local:${root}`;
     }
-    const baseSha = await mergeBase(baseRef);
+    const baseSha = await mergeBase(mergedOnto ?? baseRef);
     const headSha = await out(["rev-parse", "HEAD"]);
     info = { key, kind, dir: root, baseRef, baseSha, headSha, ...(pr ? { pr } : {}) };
     return info;

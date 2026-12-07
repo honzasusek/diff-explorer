@@ -260,6 +260,29 @@ test("a merged pull request whose branch is gone is fetched from refs/pull/N/hea
   await assert.rejects(createWorkspace(runner, work).open({ kind: "pr", number: 7 }), code("DirtyCheckout"));
 });
 
+test("a merged pull request is measured from the base it was merged onto, not from where that branch is now", async () => {
+  const { work } = await makeRepos();
+  // feature is merged into main, and main moves on: feature's head is now
+  // part of main, so the merge-base with main today is that head itself.
+  const mergedOnto = await sh(work, "git", "rev-parse", "origin/main");
+  const head = await sh(work, "git", "rev-parse", "origin/feature");
+  await sh(work, "git", "merge", "--quiet", "--no-ff", "-m", "merge feature", "origin/feature");
+  writeFileSync(join(work, "later.txt"), "later\n");
+  await sh(work, "git", "add", "later.txt");
+  await sh(work, "git", "commit", "--quiet", "-m", "later");
+  await sh(work, "git", "push", "--quiet", "origin", "main");
+  const merged = JSON.stringify({ ...JSON.parse(PR_JSON), state: "MERGED", headRefOid: head, baseRefOid: mergedOnto });
+  const runner = withGh(async (argv, opts) => {
+    if (argv[2] === "view") return { exitCode: 0, stdout: merged, stderr: "" };
+    return nodeRunner.run(["git", "checkout", "--quiet", "feature"], opts);
+  });
+  const ws = createWorkspace(runner, work);
+  const info = await ws.open({ kind: "pr", number: 7 });
+  assert.equal(info.baseRef, "origin/main");
+  assert.equal(info.baseSha, mergedOnto);
+  assert.deepEqual((await ws.diff()).files.map((f) => f.path), ["a.txt", "c.txt", "new.txt"]);
+});
+
 test("owner/repo#n of a repository that is not a remote here is refused before anything runs", async () => {
   const { work } = await makeRepos();
   await sh(work, "git", "remote", "add", "upstream", "git@github.com:Acme/Widgets.git");
