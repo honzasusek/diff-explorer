@@ -52,3 +52,27 @@ export function recentFor(recent: RecentReviews, cwd: string): Remembered | unde
 export function remember(recent: RecentReviews, dir: string, entry: Remembered): RecentReviews {
   return { ...recent, [dir]: entry };
 }
+
+/** Whether two targets name the same thing to review. A PR typed as `412`
+ * and as `acme/pay#412` count as two, because only gh knows whether acme/pay
+ * is this repository; the cost of guessing wrong is a switch back at its
+ * default. */
+function sameTarget(a: Target, b: Target): boolean {
+  if (a.kind === "pr" && b.kind === "pr") {
+    const repoOf = (t: typeof a) => `${t.owner ?? ""}/${t.repo ?? ""}`.toLowerCase();
+    return a.number === b.number && repoOf(a) === repoOf(b);
+  }
+  if (a.kind === "branch" && b.kind === "branch") return a.name === b.name;
+  return a.kind === b.kind;
+}
+
+/** The auto-commit switch's first setting for `target`, given the
+ * repository's record. The record's switch counts only when the record is
+ * for the same target. Otherwise the switch starts off for a PR, whose branch
+ * is someone else's, and on for the person's own tree or branch. With a
+ * record of the working tree at `commits: true`, `commitsFor(record, { kind:
+ * "pr", number: 412 })` is false. */
+export function commitsFor(last: Remembered | undefined, target: Target): boolean {
+  if (last?.commits !== undefined && sameTarget(last.target, target)) return last.commits;
+  return target.kind !== "pr";
+}

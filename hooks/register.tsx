@@ -14,7 +14,7 @@ import { captureFile, captureHunk, captureRows, gutterPress } from '../core/diff
 import { nextNote } from '../core/prompt/reviewNote.ts'
 import type { ReviewSummary } from '../core/prompt/reviewNote.ts'
 import { isGitCommit } from '../core/workspace/gitCommand.ts'
-import { isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
+import { commitsFor, isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
 import type { Remembered } from '../core/workspace/recent.ts'
 import { explainError } from '../core/workspace/errors.ts'
 import { describeTarget, parseTarget } from '../core/workspace/target.ts'
@@ -67,13 +67,6 @@ const VIEW_KEY = 'view'
 const EXPLORE_USAGE = 'Usage: /diff-explore <number | url | owner/repo#n | branch | .> [base ref]'
 
 const COMMITS_OFF = 'Commits are off for this review: the "auto-commit" switch in the diff pane turns them on.'
-
-/** The switch's first setting for a target nothing is remembered for: off
- * for a pull request, whose branch is someone else's, on for the person's
- * own tree or branch. */
-function defaultCommits(target: Review['target']): boolean {
-  return target.kind !== 'pr'
-}
 
 /** What the store keeps of the open review: the target and the switch. */
 function remembered(current: Review): Remembered {
@@ -539,7 +532,7 @@ export const register: Register = (on, options) => {
     const opening: Review = {
       target,
       baseRef,
-      commits: last?.commits ?? defaultCommits(target),
+      commits: commitsFor(last, target),
       label: describeTarget(target),
       openedAt: await $.clock.now(),
       phase: 'opening',
