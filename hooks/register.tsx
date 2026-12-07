@@ -25,7 +25,7 @@ import type { Outcome } from './commands.ts'
 import { plural, renderPane } from './pane.tsx'
 import { renderRichPane } from './paneRich.tsx'
 import type { PaneActions } from './pane.tsx'
-import { engineRunner } from './runner.ts'
+import { engineRunner, reportingRunner } from './runner.ts'
 import { PANE, diffCache, paneWindow } from './state.ts'
 
 // Bump the tag when Review's fields change: a reload keeps what the previous
@@ -398,7 +398,7 @@ async function openCurrent($: EngineInterface, current: Review, config: Config):
   const sameOpen = (r: Review | null): boolean => r !== null && r.openedAt === current.openedAt
   $.ui.status(`diff-explorer: opening ${current.label}`)
   try {
-    const ws = createWorkspace(engineRunner($), await $.session.cwd())
+    const ws = createWorkspace(reportingRunner($, current.label), await $.session.cwd())
     // A typed base ref wins, then the configured one for the person's own
     // tree or branch; a pull request knows its base branch.
     const baseRef = current.baseRef ?? (current.target.kind === 'pr' ? null : config.baseRef)

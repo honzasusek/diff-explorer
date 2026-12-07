@@ -17,7 +17,7 @@ $ cd ~/work/some-repo && claude
 > /diff-explore 412
 ```
 
-The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff against the merge-base, and opens the pane. The status line shows fetching, checking out, diffing. From 110 columns in a fullscreen terminal the pane docks beside the transcript; narrower, it sits above the prompt.
+The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff against the merge-base, and opens the pane. The status line names each step as it starts: `opening PR #412`, then fetching, checking out, diffing. From 110 columns in a fullscreen terminal the pane docks beside the transcript; narrower, it sits above the prompt.
 
 ```
 ┌ claude ──────────────────────────────────┬ diff · PR #412 · 6 files ────────────────────┐
@@ -71,7 +71,7 @@ The mod checks the PR branch out in place (`gh pr checkout`), computes the Diff 
  ┌────────────────▼────────────────────────────────────────────────────────┐
  │ core/  (no engine, no Node, no DOM, no packages)                        │
  │   workspace/  Workspace over the Runner port (git, gh)                  │
- │               target  recent  gitCommand  errors                        │
+ │               target  recent  gitCommand  errors  steps                 │
  │   diff/       parser  patchRenderer  locate  selection  refs            │
  │               highlight  sideBySide  wrap  layout  window               │
  │   basket/     basketReducer  wholeFile  (add, remove, clear, stale)     │
@@ -141,7 +141,7 @@ A `new`-side ref is numbered on the new Side and an `old`-side ref on the old Si
 |---|---|---|
 | `register.tsx` | `export const register: Register` | which event is hooked with which matcher; nothing else |
 | `state.ts` | the pane id and the module-level `diff` cache | The atoms (`review` with the target, `WorkspaceInfo`, the file list and folds; `basket` and `anchor`; a Stale Ref is computed when the band draws, from the Basket and the Diff) live in `register.tsx`: the validator reads every `update`'s atom in the file that calls it, so an atom is not imported from elsewhere. `$.state` keys are declared in `types/index.d.ts`; the Diff itself stays in a module variable and is recomputed on load because the state store is for small values |
-| `runner.ts` | `Runner` over `$.process.run` | `cwd` from `$.session.cwd()`, `timeoutMs` for fetches, mapping of exit codes to Workspace errors |
+| `runner.ts` | `Runner` over `$.process.run`; `reportingRunner`, the same while a target opens, which names in the status line the step each command starts (`core/workspace/steps.ts`), since the Runner is core's only way out | `cwd` from `$.session.cwd()`, `timeoutMs` for fetches, mapping of exit codes to Workspace errors |
 | `commands.ts` | `runAdd`, `runRef`, `runRefs`: the words of `/diff-add`, `/diff-ref` and `/diff-refs`, over the open Diff and a basket port the hook passes in | argument parsing and the transcript wording; the atoms stay in `register.tsx` (validator rule), as does `/diff-explore` |
 | `pane.tsx` | `renderPane($, e, review, actions)`, called by the `ui.render` hook for `{ component: 'Pane', requestId: 'explore' }` in `register.tsx` | the tree in 4.5 over `core/diff/layout.ts`; the pane's own scroll window (`top`) over `bodyRows`; the 100,000-character budget per drawing; presses go back through `actions` (`toggleFold`, `pressGutter`, `addHunk`, `addFile`) so the file only draws |
 | `band.tsx` | `ui.render` for `{ component: 'AbovePrompt' }` | chips, `[clear]`; `next(e)` when there is nothing to show |

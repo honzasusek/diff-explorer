@@ -123,6 +123,50 @@ test('/diff-explore . <base> measures from the given ref', async ($, on) => {
   expect(seen.some(line => line.includes('rev-parse --verify'))).toBe(false)
 })
 
+test('/diff-explore of a pull request shows each step in the status line, then clears it', async ($, on) => {
+  mock.clock(on)
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.cwd', () => ({ value: '/repo' }))
+  const statuses: (string | undefined)[] = []
+  on('ui.status', (_, e) => {
+    statuses.push(e.text)
+
+    return { value: undefined }
+  })
+  const pr = {
+    number: 412,
+    title: 'Retry failed charges',
+    url: 'https://github.com/acme/pay/pull/412',
+    baseRefName: 'main',
+    headRefName: 'feature/retry',
+    headRefOid: 'head000',
+    state: 'OPEN',
+  }
+  on('process.run', (_, e) => {
+    const line = e.argv.join(' ')
+    const ok = (stdout: string) => value({ exitCode: 0, stdout, stderr: '' })
+    if (line.startsWith('gh pr view 412')) return ok(JSON.stringify(pr))
+    if (line.includes('rev-parse --abbrev-ref HEAD')) return ok('feature/retry\n')
+    if (line.startsWith('gh pr checkout 412') || line.includes(' fetch --quiet origin main')) return ok('')
+
+    return value(gitAnswer(e.argv))
+  })
+
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ran = await $.command.run({ ...RUN, command: 'diff-explore', args: '412' })
+  expect(ran.text).toBe('Opened PR #412: 1 file, +2 −1 against main.')
+  expect(statuses).toEqual([
+    'diff-explorer: opening PR #412',
+    'diff-explorer: fetching PR #412',
+    'diff-explorer: checking out PR #412',
+    'diff-explorer: fetching PR #412',
+    'diff-explorer: diffing PR #412',
+    undefined,
+  ])
+})
+
 test('/diff-explore reports a workspace error in the transcript and the pane', async ($, on) => {
   mock.clock(on)
   on('command.register', (_, e) => ({ value: { command: e.name } }))
