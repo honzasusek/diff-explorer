@@ -252,7 +252,7 @@ test('the terminal pane scrolls the diff under a head that stays, drawing only i
   await ui.press({ key: 'view' })
   expect(await codes()).toEqual(['@@ -1000,0 +1000,16 @@'])
   await scroll(1)
-  // A side's own hunk (core/diff/split.ts) starts both numbers at its first line.
+  // A side's own hunk (core/diff/sideBySide.ts) starts both numbers at its first line.
   expect(await codes()).toEqual(['@@ -1001,0 +1001,16 @@'])
   await ui.press({ key: 'view' })
 
@@ -1087,7 +1087,7 @@ test('the side-by-side switch draws each change beside what it replaced, and is 
 
   await ui.press({ key: 'view' })
   expect((await ui.find({ key: 'view' }))?.text).toBe('side-by-side: on')
-  expect(stored.get('view')).toBe('split')
+  expect(stored.get('view')).toBe('side-by-side')
   // client.ts's first hunk at 60 columns: each side 29 cells, its gutter 3,
   // the engine's prefix 5, so 21 cells of code. The deleted line beside the
   // two added ones: 3 rows left, 2 + 2 right, so the block is 4 rows.
@@ -1117,6 +1117,16 @@ test('the side-by-side switch draws each change beside what it replaced, and is 
   const unified = (await again.findAll({ type: 'Code' })).map(code => code.props.source)
   expect(unified.some(source => String(source).startsWith('@@ -40,3 +40,4 @@'))).toBe(true)
   await again.unmount()
+})
+
+test("a view stored as 'split' by an older version still starts side by side", async ($, on) => {
+  on('store.get', (_, e) => ({ value: e.key === 'view' ? 'split' : undefined }))
+  on('store.set', () => ({ value: undefined }))
+  await openSample($, on, { withStore: false })
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ key: 'view' }))?.text).toBe('side-by-side: on')
+  await ui.unmount()
 })
 
 test('+file on a changed file adds the whole file, unchanged lines included', async ($, on) => {

@@ -4,7 +4,7 @@ import type { DiffView, Review } from '../types'
 import type { DiffFile, DiffLine, Hunk } from '../core/types.ts'
 import type { Anchor } from '../core/diff/selection.ts'
 import { renderHunkHeader } from '../core/diff/patchRenderer.ts'
-import { splitHunk } from '../core/diff/split.ts'
+import { sideBySideBlocks } from '../core/diff/sideBySide.ts'
 import { highlightLine, languageOf } from '../core/diff/highlight.ts'
 import type { Language, LineState, Piece, TokenKind } from '../core/diff/highlight.ts'
 import { fileHeader, foldLabel, foldState, headLine, pathAt, plural, statusLine } from './pane.tsx'
@@ -31,7 +31,7 @@ import { diffCache } from './state.ts'
 //
 // Lines of one kind in a row are one run: context runs are plain strings, an
 // added or removed run one nested Text on its tint. The drawing then costs
-// about the diff's own text. Side by side, a hunk's blocks (core/diff/split.ts)
+// about the diff's own text. Side by side, a hunk's blocks (core/diff/sideBySide.ts)
 // are rows of two such Texts, so each block starts level on both sides.
 //
 // TypeScript, JavaScript and JSON are coloured by the mod (core/diff/highlight.ts), each keyword,
@@ -273,7 +273,7 @@ export function renderRichPane(
     )
   }
 
-  const split = (hunk: Hunk, key: string, pieces: Piece[][] | undefined) => {
+  const sideBySide = (hunk: Hunk, key: string, pieces: Piece[][] | undefined) => {
     const digits = digitsOf(hunk)
     const side = (indexes: number[], length: number, which: 'old' | 'new'): BlockLine[] =>
       Array.from({ length }, (_, i) => {
@@ -290,16 +290,16 @@ export function renderRichPane(
         }
       })
 
-    return splitHunk(hunk).map((b, n) => {
-      const length = Math.max(b.left.length, b.right.length)
+    return sideBySideBlocks(hunk).map((b, n) => {
+      const length = Math.max(b.old.length, b.new.length)
 
       return (
         <Box key={`${key}.b${n}`} flexDirection="row">
           <Box width="50%" flexShrink={0}>
-            {block(side(b.left, length, 'old'), `${key}.o${n}`)}
+            {block(side(b.old, length, 'old'), `${key}.o${n}`)}
           </Box>
           <Box width="50%" flexShrink={0}>
-            {block(side(b.right, length, 'new'), `${key}.n${n}`)}
+            {block(side(b.new, length, 'new'), `${key}.n${n}`)}
           </Box>
         </Box>
       )
@@ -408,7 +408,7 @@ export function renderRichPane(
               )}
               {!isPicking &&
                 isDrawn &&
-                (view === 'split' ? split(hunk, `t${f}.${index}`, coloured.get(key)) : unified(hunk, `t${f}.${index}`, coloured.get(key)))}
+                (view === 'side-by-side' ? sideBySide(hunk, `t${f}.${index}`, coloured.get(key)) : unified(hunk, `t${f}.${index}`, coloured.get(key)))}
             </Box>,
           )
         })
@@ -465,7 +465,7 @@ export function renderRichPane(
             : []),
           {
             key: 'view',
-            item: <Button key="view" plain label={`side-by-side: ${view === 'split' ? 'on' : 'off'}`} onPress={() => actions.toggleView()} />,
+            item: <Button key="view" plain label={`side-by-side: ${view === 'side-by-side' ? 'on' : 'off'}`} onPress={() => actions.toggleView()} />,
           },
           {
             key: 'commits',

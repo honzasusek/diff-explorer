@@ -7,8 +7,8 @@ import { layoutDiff } from '../core/diff/layout.ts'
 import { cut, stickyFile, subHunk } from '../core/diff/window.ts'
 import type { FileSlot, HunkSlot, RowMeasure } from '../core/diff/layout.ts'
 import { renderHunk, renderHunkHeader } from '../core/diff/patchRenderer.ts'
-import { sideDigits, sideNumber, sideSource, splitHunk } from '../core/diff/split.ts'
-import type { SplitBlock } from '../core/diff/split.ts'
+import { sideBySideBlocks, sideDigits, sideNumber, sideSource } from '../core/diff/sideBySide.ts'
+import type { SideBySideBlock } from '../core/diff/sideBySide.ts'
 import { codeRowTexts, codeRows, markRows, wrapWords } from '../core/diff/wrap.ts'
 import { carriedIn } from '../core/diff/highlight.ts'
 import type { Carry } from '../core/diff/highlight.ts'
@@ -19,7 +19,7 @@ import { diffCache, paneWindow } from './state.ts'
 // (whether Claude may commit in this checkout), a status line, then every file's header and its hunks, each
 // hunk a diff Code under a header, with a column of line-number buttons
 // beside the Code: the gutter, where two presses pick a range. Side by side,
-// a hunk is drawn as blocks (core/diff/split.ts), each side of a block its
+// a hunk is drawn as blocks (core/diff/sideBySide.ts), each side of a block its
 // own Code with its own gutter.
 //
 // The pane scrolls the diff itself, so the head never moves. The tree is the
@@ -218,7 +218,7 @@ function sideWidth(columns: number): number {
 }
 
 /** One side of a block as drawn: the Code's source and each line's rows. */
-interface SplitSide {
+interface DrawnSide {
   indexes: number[]
   source: string
   /** Cells of the gutter's number. The engine pads its own numbers to the
@@ -229,33 +229,33 @@ interface SplitSide {
   rows: number
 }
 
-interface SplitPiece {
-  block: SplitBlock
-  old: SplitSide
-  new: SplitSide
+interface DrawnBlock {
+  block: SideBySideBlock
+  old: DrawnSide
+  new: DrawnSide
 }
 
-interface SplitHunk {
-  pieces: SplitPiece[]
+interface SideBySideHunk {
+  pieces: DrawnBlock[]
   /** Each side's widest number in the whole hunk. */
   digits: { old: number; new: number }
 }
 
-const SPLIT = new WeakMap<Hunk, { columns: number; split: SplitHunk }>()
+const SIDE_BY_SIDE = new WeakMap<Hunk, { columns: number; drawn: SideBySideHunk }>()
 
 /** The hunk side by side at `columns` cells, kept per hunk like lineRows. A
  * side's code room is its width less its gutter (label + 1) and the engine's
  * prefix in its Code (that block's digits + 3): with the label padded as
- * SplitSide says, 2 * digits + 4 on every block. */
-function splitAt(hunk: Hunk, columns: number): SplitHunk {
-  const kept = SPLIT.get(hunk)
-  if (kept !== undefined && kept.columns === columns) return kept.split
-  const blocks = splitHunk(hunk)
-  const all = (side: 'left' | 'right') => blocks.flatMap(block => block[side])
+ * DrawnSide says, 2 * digits + 4 on every block. */
+function sideBySideAt(hunk: Hunk, columns: number): SideBySideHunk {
+  const kept = SIDE_BY_SIDE.get(hunk)
+  if (kept !== undefined && kept.columns === columns) return kept.drawn
+  const blocks = sideBySideBlocks(hunk)
+  const all = (side: Side) => blocks.flatMap(block => block[side])
   // Each side's widest number in the whole hunk.
-  const digits = { old: sideDigits(hunk, all('left'), 'old'), new: sideDigits(hunk, all('right'), 'new') }
+  const digits = { old: sideDigits(hunk, all('old'), 'old'), new: sideDigits(hunk, all('new'), 'new') }
   const width = sideWidth(columns)
-  const side = (indexes: number[], which: Side): SplitSide => {
+  const side = (indexes: number[], which: Side): DrawnSide => {
     const labelDigits = 2 * digits[which] - sideDigits(hunk, indexes, which)
     const room = width - 2 * digits[which] - 4
     const lineRows = indexes.map(i => codeRows(hunk.lines[i]?.content ?? '', room))
@@ -263,11 +263,11 @@ function splitAt(hunk: Hunk, columns: number): SplitHunk {
 
     return { indexes, source: sideSource(hunk, indexes, which), labelDigits, lineRows, rows }
   }
-  const pieces = blocks.map(block => ({ block, old: side(block.left, 'old'), new: side(block.right, 'new') }))
-  const split = { pieces, digits }
-  SPLIT.set(hunk, { columns, split })
+  const pieces = blocks.map(block => ({ block, old: side(block.old, 'old'), new: side(block.new, 'new') }))
+  const drawn = { pieces, digits }
+  SIDE_BY_SIDE.set(hunk, { columns, drawn })
 
-  return split
+  return drawn
 }
 
 const CARRIED = new WeakMap<Hunk, ReturnType<typeof carriedIn>>()
@@ -295,8 +295,8 @@ function measureAt(columns: number, view: DiffView): RowMeasure {
     fileHeader: (file, folded) => wrapWords(fileHeader(file), fileHeaderRoom(file, folded, columns)).length,
     hunkHeader: (_, hunk) => wrapWords(renderHunkHeader(hunk), columns - beside('+hunk')).length,
     body: hunk =>
-      view === 'split'
-        ? splitAt(hunk, columns).pieces.map(piece => Math.max(piece.old.rows, piece.new.rows))
+      view === 'side-by-side'
+        ? sideBySideAt(hunk, columns).pieces.map(piece => Math.max(piece.old.rows, piece.new.rows))
         : lineRows(hunk, columns),
   }
 }
@@ -334,7 +334,7 @@ export function renderPane(
   const columns = e.props.bodyColumns
   const head = headLine(current)
   const switchLabel = `auto-commit: ${current.commits ? 'on' : 'off'}`
-  const viewLabel = `side-by-side: ${view === 'split' ? 'on' : 'off'}`
+  const viewLabel = `side-by-side: ${view === 'side-by-side' ? 'on' : 'off'}`
   const cached = diffCache.current
   const diff = info !== null && cached !== null && cached.key === info.key ? cached.diff : null
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
@@ -541,9 +541,9 @@ export function renderPane(
       const carried = carriedOf(hunk, file.path)
 
       let drawnBody: RenderElement | RenderElement[] = []
-      if (body.first < body.end && view === 'split') {
-        const split = splitAt(hunk, columns)
-        drawnBody = split.pieces.slice(body.first, body.end).map((piece, i) => {
+      if (body.first < body.end && view === 'side-by-side') {
+        const drawn = sideBySideAt(hunk, columns)
+        drawnBody = drawn.pieces.slice(body.first, body.end).map((piece, i) => {
           const b = body.first + i
           // The window may start inside the first block: each side from its
           // line at that row, that line's rows above it pulled out of sight,
@@ -561,7 +561,7 @@ export function renderPane(
                 const source = sideSource(hunk, indexes, which)
                 // The engine pads its numbers to the widest it draws; the label
                 // takes up what a narrower piece leaves, so the code stays put.
-                const labelDigits = 2 * split.digits[which] - sideDigits(hunk, indexes, which)
+                const labelDigits = 2 * drawn.digits[which] - sideDigits(hunk, indexes, which)
                 const width = sideWidth(columns)
 
                 return clipped(
@@ -594,7 +594,7 @@ export function renderPane(
                                 return line === undefined ? [] : [{ row, line, carry: carried[which][row] ?? null, top }]
                               }),
                               sideDigits(hunk, indexes, which) + 3,
-                              width - 2 * split.digits[which] - 4,
+                              width - 2 * drawn.digits[which] - 4,
                             )}
                           </Box>,
                         ]),

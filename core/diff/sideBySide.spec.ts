@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { DiffLine, Hunk } from "../types.ts";
-import { sideDigits, sideSource, splitHunk } from "./split.ts";
+import { sideBySideBlocks, sideDigits, sideSource } from "./sideBySide.ts";
 
 const ctx = (content: string, oldNo: number, newNo: number): DiffLine => ({ type: "context", content, oldNo, newNo });
 const del = (content: string, oldNo: number): DiffLine => ({ type: "del", content, oldNo, newNo: null });
 const add = (content: string, newNo: number): DiffLine => ({ type: "add", content, oldNo: null, newNo });
 
-// The sample from split.ts: ` a`, `-b`, `-c`, `+B`, ` d`, `+e`.
+// The sample from sideBySide.ts: ` a`, `-b`, `-c`, `+B`, ` d`, `+e`.
 const sample: Hunk = {
   oldStart: 8,
   oldLines: 4,
@@ -19,19 +19,19 @@ const sample: Hunk = {
 };
 
 test("a hunk splits into context blocks and changes, each deletion run beside the additions after it", () => {
-  assert.deepEqual(splitHunk(sample), [
-    { kind: "context", left: [0], right: [0] },
-    { kind: "change", left: [1, 2], right: [3] },
-    { kind: "context", left: [4], right: [4] },
-    { kind: "change", left: [], right: [5] },
+  assert.deepEqual(sideBySideBlocks(sample), [
+    { kind: "context", old: [0], new: [0] },
+    { kind: "change", old: [1, 2], new: [3] },
+    { kind: "context", old: [4], new: [4] },
+    { kind: "change", old: [], new: [5] },
   ]);
 });
 
 test("a deletion after additions starts a new change", () => {
   const lines = [del("a", 1), add("A", 1), del("b", 2), add("B", 2)];
-  assert.deepEqual(splitHunk({ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, header: "", lines }), [
-    { kind: "change", left: [0], right: [1] },
-    { kind: "change", left: [2], right: [3] },
+  assert.deepEqual(sideBySideBlocks({ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, header: "", lines }), [
+    { kind: "change", old: [0], new: [1] },
+    { kind: "change", old: [2], new: [3] },
   ]);
 });
 

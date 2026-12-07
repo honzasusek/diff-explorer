@@ -39,7 +39,7 @@ const basket = atom({ plugin: 'diff-explorer', key: 'basket' } as const, [], { s
 /** The gutter row of the first press, until the second completes the range. */
 const anchor = atom({ plugin: 'diff-explorer', key: 'anchor' } as const, null, { shape: 'anchor-1' })
 /** How the pane draws hunks: one column, or the old side beside the new. */
-const view = atom({ plugin: 'diff-explorer', key: 'view' } as const, 'unified', { shape: 'view-1' })
+const view = atom({ plugin: 'diff-explorer', key: 'view' } as const, 'unified', { shape: 'view-2' })
 /** The hunk the desktop pane draws for picking lines, `src-a-ts:2`, or null.
  * The desktop draws a hunk as one block of text, which fits a whole diff in
  * one drawing but has no line to press; the hunk named here is drawn a line
@@ -372,7 +372,7 @@ async function toggleCommits($: EngineInterface): Promise<void> {
 /** Flips the pane between unified and side by side and remembers it for
  * every later session. A store that cannot be written only loses the memory. */
 async function toggleView($: EngineInterface): Promise<void> {
-  const next: DiffView = (await read($, view)) === 'split' ? 'unified' : 'split'
+  const next: DiffView = (await read($, view)) === 'side-by-side' ? 'unified' : 'side-by-side'
   await update($, view, () => next)
   try {
     await $.store.set(VIEW_KEY, next)
@@ -381,10 +381,13 @@ async function toggleView($: EngineInterface): Promise<void> {
   }
 }
 
-/** The view the store remembers, else unified. */
+/** The view the store remembers, else unified. Up to 0.2.24 the store said
+ * 'split' for side by side, so that still reads as side by side. */
 async function storedView($: EngineInterface): Promise<DiffView> {
   try {
-    return (await $.store.get(VIEW_KEY)) === 'split' ? 'split' : 'unified'
+    const stored = await $.store.get(VIEW_KEY)
+
+    return stored === 'side-by-side' || stored === 'split' ? 'side-by-side' : 'unified'
   } catch {
     return 'unified'
   }

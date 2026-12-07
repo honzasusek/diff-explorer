@@ -10,35 +10,35 @@
 // context [4] beside [4], then change [] beside [5].
 import type { DiffLine, Hunk, Side } from "../types.ts";
 
-export interface SplitBlock {
+export interface SideBySideBlock {
   kind: "context" | "change";
-  /** Indexes into the hunk's lines drawn on the left: context or deleted lines. */
-  left: number[];
-  /** Indexes drawn on the right: context or added lines. */
-  right: number[];
+  /** Indexes into the hunk's lines drawn on the old side, the left: context or deleted lines. */
+  old: number[];
+  /** Indexes drawn on the new side, the right: context or added lines. */
+  new: number[];
 }
 
 /** The hunk's blocks, top to bottom; see the sample above. */
-export function splitHunk(hunk: Hunk): SplitBlock[] {
-  const blocks: SplitBlock[] = [];
+export function sideBySideBlocks(hunk: Hunk): SideBySideBlock[] {
+  const blocks: SideBySideBlock[] = [];
   hunk.lines.forEach((line, index) => {
     const last = blocks[blocks.length - 1];
     if (line.type === "context") {
       if (last?.kind === "context") {
-        last.left.push(index);
-        last.right.push(index);
+        last.old.push(index);
+        last.new.push(index);
       } else {
-        blocks.push({ kind: "context", left: [index], right: [index] });
+        blocks.push({ kind: "context", old: [index], new: [index] });
       }
     } else if (line.type === "del") {
       // A deletion after additions starts a new change: `-a +b -c +d` pairs
       // a with b and c with d, as it reads.
-      if (last?.kind === "change" && last.right.length === 0) last.left.push(index);
-      else blocks.push({ kind: "change", left: [index], right: [] });
+      if (last?.kind === "change" && last.new.length === 0) last.old.push(index);
+      else blocks.push({ kind: "change", old: [index], new: [] });
     } else if (last?.kind === "change") {
-      last.right.push(index);
+      last.new.push(index);
     } else {
-      blocks.push({ kind: "change", left: [], right: [index] });
+      blocks.push({ kind: "change", old: [], new: [index] });
     }
   });
   return blocks;

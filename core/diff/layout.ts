@@ -7,7 +7,7 @@
 // unless the file is folded or binary, per hunk its header plus its body.
 // The engine draws no `@@` row of its own for a diff Code, so the hunk header
 // is the pane's. The body is drawn in pieces: one per line in the unified
-// view, one per block in the side-by-side view (core/diff/split.ts). How many
+// view, one per block in the side-by-side view (core/diff/sideBySide.ts). How many
 // rows each of those takes is the RowMeasure's word: one per line by default,
 // more where the pane wraps long text (core/diff/wrap.ts).
 //

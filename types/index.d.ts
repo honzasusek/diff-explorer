@@ -83,7 +83,7 @@ export type Review = {
 }
 
 /** How the pane draws hunks: one column, or the old side beside the new. */
-export type DiffView = 'unified' | 'split'
+export type DiffView = 'unified' | 'side-by-side'
 
 /** The review note a conversation was last sent, the session it went to,
  * and the uuid of the conversation's newest row once it had gone out (null
