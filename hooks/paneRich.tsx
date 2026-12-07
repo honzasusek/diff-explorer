@@ -136,8 +136,8 @@ const TINT: Record<DiffLine['type'], string | undefined> = {
 const INK = '#1f2328'
 
 /** A file header cut around its path, which the pane draws apart:
- * `pathSplit("M src/a.ts  +2 −1", { start: 2, end: 10 })` is
- * `["M ", "src/a.ts", "  +2 −1"]`. */
+ * `pathSplit("M src/a.ts  +2 -1", { start: 2, end: 10 })` is
+ * `["M ", "src/a.ts", "  +2 -1"]`. */
 function pathSplit(header: string, at: { start: number; end: number }): [string, string, string] {
   return [header.slice(0, at.start), header.slice(at.start, at.end), header.slice(at.end)]
 }
@@ -307,7 +307,8 @@ export function renderRichPane(
   }
 
   /** The hunk being picked from: a row per line, its numbers a button. The
-   * first press anchors (`▸`), the second adds the range and ends the mode. */
+   * first press anchors, marking its row with a small triangle; the second
+   * adds the range and ends the mode. */
   const pickRows = (file: DiffFile, hunk: Hunk, index: number) => {
     const digits = digitsOf(hunk)
     const anchoredRow = anchor !== null && anchor.file === file.path && anchor.hunk === index ? anchor.row : -1

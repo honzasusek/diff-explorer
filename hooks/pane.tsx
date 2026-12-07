@@ -135,14 +135,16 @@ export function fileHeader(f: DiffFile): string {
  * fill, so they recede. */
 const BAND = { fill: 'text', words: 'inverseText', buttons: 'subtle', faint: 'inactive' } as const
 
-/** Where the path sits in `fileHeader(f)`, which the pane makes pressable: for `M src/a.ts  +2 −1`, from 2 to 10. The header opens
- * with the one-letter badge and a space, then the path. */
+/** Where the path sits in `fileHeader(f)`, which the pane makes pressable:
+ * for `M src/a.ts  +2 -1`, from 2 to 10. The header opens with the
+ * one-letter badge and a space, then the path. */
 export function pathAt(f: DiffFile): { start: number; end: number } {
   return { start: 2, end: 2 + f.path.length }
 }
 
 /** The head's text: the target, then its head and base, as
- * `#412 · fix-retry → main`. */
+ * `#412 . fix-retry -> main`, where the pane draws a middle dot for the `.`
+ * and an arrow for the `->`. */
 export function headLine(current: Review): string {
   const info = current.info
 
@@ -300,7 +302,8 @@ function measureAt(columns: number, view: DiffView): RowMeasure {
 }
 
 /** The gutter label, one row: a mark on the anchored row, then the number
- * right-aligned to the widest. `▸42` and ` 41`. */
+ * right-aligned to the widest. `>42` and ` 41`, where the pane draws a small
+ * triangle for the `>`. */
 function gutterLabel(number: number | null, digits: number, anchored: boolean): string {
   return `${anchored ? '▸' : ' '}${String(number ?? '').padStart(digits)}`
 }
@@ -340,9 +343,9 @@ export function renderPane(
   const foldable = diff === null ? [] : diff.files.filter(file => file.hunks.length > 0)
   const foldedNow = foldable.filter(file => folded.has(file.id)).length
   const foldedCount = diff === null ? '' : `${foldedNow}/${foldable.length} folded`
-  // The head reads `working tree · a1b2c3d → main | 1/3 folded | fold all |
-  // unfold all | side-by-side: off | auto-commit: on`, a divider between two
-  // items. The buttons sit on the head's row while its text keeps HEAD_ROOM
+  // The head reads `working tree . a1b2c3d -> main | 1/3 folded | fold all |
+  // unfold all | side-by-side: off | auto-commit: on` (a middle dot and an
+  // arrow in the pane), a divider between two items. The buttons sit on the head's row while its text keeps HEAD_ROOM
   // cells; in a narrower pane they move under it, packed into as many rows
   // as they need. The fold count stays beside the head either way. The fold
   // buttons wait for the diff, which says what there is to fold. The head's

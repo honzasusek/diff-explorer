@@ -1,4 +1,4 @@
-// What `/pr <text>` names. Mirrored in types/index.d.ts, which must stay
+// What `/diff-explore <text>` names. Mirrored in types/index.d.ts, which must stay
 // self-contained, so keep the two in step.
 export type Target =
   | { kind: "pr"; number: number; owner?: string; repo?: string }
@@ -9,7 +9,7 @@ const PR_URL_RE = /^https?:\/\/github\.com\/([^/\s]+)\/([^/\s]+)\/pull\/(\d+)(?:
 const OWNER_REPO_RE = /^([^/\s#]+)\/([^/\s#]+)#(\d+)$/;
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._\/-]*$/;
 
-/** Parses the text after `/pr`. Returns undefined for empty or unusable input. */
+/** Parses the text after `/diff-explore`. Returns undefined for empty or unusable input. */
 export function parseTarget(text: string): Target | undefined {
   const t = text.trim();
   if (t === "") return undefined;
