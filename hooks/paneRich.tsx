@@ -142,13 +142,8 @@ function pathSplit(header: string, at: { start: number; end: number }): [string,
   return [header.slice(0, at.start), header.slice(at.start, at.end), header.slice(at.end)]
 }
 
-/** One line as the unified block writes it: both numbers, the marker, the code.
- * An addition at new line 41 with two digits, `x`, is `'   41 +x'`. */
-export function unifiedLine(line: DiffLine, digits: number): string {
-  return unifiedPrefix(line, digits) + line.content
-}
-
-/** What the unified block writes before a line's code: both numbers and the marker. */
+/** What the unified block writes before a line's code: both numbers and the
+ * marker. An addition at new line 41, with two digits, gets `'   41 +'`. */
 function unifiedPrefix(line: DiffLine, digits: number): string {
   return `${pad(line.oldNo, digits)} ${pad(line.newNo, digits)} ${MARK[line.type]}`
 }
