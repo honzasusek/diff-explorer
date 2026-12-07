@@ -114,7 +114,7 @@ What it hides: `gh pr view --json`, `gh pr checkout`, fetch and merge-base resol
 Dependencies and seams:
 
 - **Runner**: the one port. `Runner { run(argv: string[], opts?: { cwd?: string; stdin?: string; timeoutMs?: number }): Promise<{ exitCode: number; stdout: string; stderr: string }> }`. Two adapters, so the seam is real: `hooks/runner.ts` over `$.process.run`, and `node/runner.ts` over `child_process` for tests and the parked app (outside `core/`, which may not import Node).
-- **Git and gh**: run for real in the test suite against a throwaway repository built by a fixture script; `gh` calls go through a scripted Runner fake that answers `gh pr view` with canned JSON. One opt-in test hits real `gh` when `DIFF_EXPLORER_E2E=1`.
+- **Git and gh**: run for real in the test suite against a throwaway repository built by a fixture script; `gh` calls go through a scripted Runner fake that answers `gh pr view` with canned JSON. One opt-in test hits real `gh` when `DIFF_EXPLORER_E2E=1` (`core/workspace/e2e.spec.ts`: it clones octocat/Hello-World and opens its merged PR #6, as a number and as `owner/repo#n`).
 
 ### 4.3 Pure diff logic (`core/diff/`)
 

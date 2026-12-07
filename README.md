@@ -64,6 +64,7 @@ In `/config`, under diff-explorer:
 npm install
 npm run check        # claude plugin validate, then tsc for core, the core specs and the mod
 npm test             # the core specs, node --test
+DIFF_EXPLORER_E2E=1 npm test  # the same, plus one against real gh and GitHub
 claude plugin test . # the mod's tests against the engine
 claude --plugin-dir . # a session with the mod, reloading on save
 ```
