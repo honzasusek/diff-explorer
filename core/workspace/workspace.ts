@@ -165,6 +165,22 @@ function toPrMeta(raw: unknown): PRMeta {
   };
 }
 
+/** The `owner/repo` of each remote in `git remote -v` output, lower-cased,
+ * whatever the URL's form: `git@github.com:Acme/Pay.git`,
+ * `https://github.com/acme/pay` and `ssh://git@github.com/acme/pay.git` all
+ * give `acme/pay`. A remote that is a local path gives its last two folders;
+ * those match a GitHub repository's name only by a rare accident, so the
+ * parse does not tell hosts and paths apart. */
+function remoteRepos(out: string): Set<string> {
+  const repos = new Set<string>();
+  for (const line of out.split("\n")) {
+    const url = line.split(/\s+/)[1] ?? "";
+    const m = /[:/]([^/:]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url);
+    if (m) repos.add(`${m[1]}/${m[2]}`.toLowerCase());
+  }
+  return repos;
+}
+
 function repoFlag(target: Target & { kind: "pr" }): string[] {
   return target.owner && target.repo ? ["--repo", `${target.owner}/${target.repo}`] : [];
 }
@@ -263,6 +279,18 @@ export function createWorkspace(runner: Runner, cwd: string, opened?: WorkspaceI
     let baseRef: string;
     let pr: PRMeta | undefined;
     if (target.kind === "pr") {
+      // A PR named with its repository must be of a repository this checkout
+      // has as a remote: `gh pr checkout --repo` would otherwise check another
+      // repository's branch out here.
+      if (target.owner && target.repo) {
+        const named = `${target.owner}/${target.repo}`;
+        if (!remoteRepos(await out(["remote", "-v"])).has(named.toLowerCase())) {
+          throw new WorkspaceError(
+            "OtherRepository",
+            `${named} is not a remote of this repository, and /diff-explore reviews only the repository the session is in`,
+          );
+        }
+      }
       pr = await viewPr(target);
       await ensureCleanFor(pr.headRefName, pr.headRefOid);
       await checkoutPr(target, pr);

@@ -4,6 +4,7 @@ export type WorkspaceErrorCode =
   | "GhNotInstalled"
   | "GhNotAuthenticated"
   | "TargetNotFound"
+  | "OtherRepository"
   | "DirtyCheckout"
   | "NotDirty"
   | "GitFailed";

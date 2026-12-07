@@ -223,6 +223,7 @@ test("pull request target: gh pr view, checkout in place, fetch of the base bran
   assert.equal((await ws.diff()).files.length, 3);
 
   const again: string[][] = [];
+  await sh(work, "git", "remote", "add", "upstream", "https://github.com/acme/widgets.git");
   await createWorkspace(withGh(async (argv, opts) => {
     if (argv[2] === "view") return { exitCode: 0, stdout: PR_JSON, stderr: "" };
     return nodeRunner.run(["git", "checkout", "--quiet", "feature"], opts);
@@ -257,6 +258,26 @@ test("a merged pull request whose branch is gone is fetched from refs/pull/N/hea
   // Detached anywhere else, the dirty tree still blocks the checkout.
   await sh(work, "git", "checkout", "--quiet", "--detach", "main");
   await assert.rejects(createWorkspace(runner, work).open({ kind: "pr", number: 7 }), code("DirtyCheckout"));
+});
+
+test("owner/repo#n of a repository that is not a remote here is refused before anything runs", async () => {
+  const { work } = await makeRepos();
+  await sh(work, "git", "remote", "add", "upstream", "git@github.com:Acme/Widgets.git");
+  const calls: string[][] = [];
+  const runner = withGh(async (argv, opts) => {
+    if (argv[2] === "view") return { exitCode: 0, stdout: PR_JSON, stderr: "" };
+    return nodeRunner.run(["git", "checkout", "--quiet", "feature"], opts);
+  }, calls);
+  await assert.rejects(
+    createWorkspace(runner, work).open({ kind: "pr", number: 7, owner: "octo", repo: "other" }),
+    code("OtherRepository"),
+  );
+  assert.equal(await sh(work, "git", "rev-parse", "--abbrev-ref", "HEAD"), "main");
+  assert.ok(!calls.some((c) => c[0] === "gh"));
+
+  // A remote's repository opens, whatever the case of its name.
+  const info = await createWorkspace(runner, work).open({ kind: "pr", number: 7, owner: "acme", repo: "widgets" });
+  assert.equal(info.key, "pr:acme/widgets#7");
 });
 
 test("a dirty tree on another branch blocks a pull request checkout", async () => {
