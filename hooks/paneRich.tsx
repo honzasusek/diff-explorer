@@ -10,7 +10,7 @@ import { highlightLine, languageOf } from '../core/diff/highlight.ts'
 import type { Language, LineState, Piece, TokenKind } from '../core/diff/highlight.ts'
 import { fileHeader, foldLabel, headLine, pathAt, plural, statusLine } from './pane.tsx'
 import type { PaneActions } from './pane.tsx'
-import { diffCache } from './state.ts'
+import { cachedDiff } from './state.ts'
 
 // The diff pane as the desktop app draws it. The terminal's pane (pane.tsx)
 // sizes everything in character rows: each gutter button is as tall as its
@@ -196,8 +196,7 @@ export function renderRichPane(
 
   const info = current.info
   const files = current.files ?? []
-  const cached = diffCache.current
-  const diff = info !== null && cached !== null && cached.key === info.key ? cached.diff : null
+  const diff = cachedDiff(info?.key)
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
   const count = foldCount(diff?.files ?? [], [...folded])
   const foldedCount = `${count.folded}/${count.foldable} folded`

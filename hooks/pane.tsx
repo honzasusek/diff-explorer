@@ -13,7 +13,7 @@ import type { SideBySideBlock } from '../core/diff/sideBySide.ts'
 import { codeRowTexts, codeRows, markRows, wrapWords } from '../core/diff/wrap.ts'
 import { carriedIn } from '../core/diff/highlight.ts'
 import type { Carry } from '../core/diff/highlight.ts'
-import { diffCache, paneWindow } from './state.ts'
+import { cachedDiff, paneWindow } from './state.ts'
 
 // The diff pane. Top to bottom: a head line with the fold count, fold all
 // and unfold all, and two switches, the side-by-side view and auto-commit
@@ -314,8 +314,7 @@ export function renderPane(
   const head = headLine(current)
   const switchLabel = `auto-commit: ${current.commits ? 'on' : 'off'}`
   const viewLabel = `side-by-side: ${view === 'side-by-side' ? 'on' : 'off'}`
-  const cached = diffCache.current
-  const diff = info !== null && cached !== null && cached.key === info.key ? cached.diff : null
+  const diff = cachedDiff(info?.key)
   const folded = new Set(files.filter(f => f.folded).map(f => f.id))
   // Of the files that have hunks to fold, how many are folded: `1/3 folded`.
   // Empty until the diff has loaded.

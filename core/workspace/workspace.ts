@@ -4,7 +4,7 @@
 import type { Diff, DiffFile, FileStatus, PRMeta, WorkspaceInfo } from "../types.ts";
 import type { Runner, RunResult } from "./runner.ts";
 import type { Target } from "./target.ts";
-import { WorkspaceError } from "./errors.ts";
+import { WorkspaceError, messageOf } from "./errors.ts";
 import { buildDiff, fileId, parseUnifiedDiff } from "../diff/parser.ts";
 
 export interface OpenOptions {
@@ -79,10 +79,6 @@ function parseNumstat(out: string): { additions: number; deletions: number; bina
   const [a = "", d = ""] = out.split("\t");
   const binary = a === "-";
   return { additions: binary ? 0 : Number(a) || 0, deletions: binary ? 0 : Number(d) || 0, binary };
-}
-
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function firstLine(text: string): string {

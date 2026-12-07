@@ -9,7 +9,9 @@
 // changed line the Diff lacks: stale too.
 import type { CodeRef, Diff, DiffLine } from "../types.ts";
 
-function sameLine(a: DiffLine, b: DiffLine): boolean {
+/** Whether two lines are the same line: kind, text and both numbers. A
+ * line Claude edited, or one moved by a line inserted above, is not. */
+export function sameLine(a: DiffLine, b: DiffLine): boolean {
   return a.type === b.type && a.content === b.content && a.oldNo === b.oldNo && a.newNo === b.newNo;
 }
 

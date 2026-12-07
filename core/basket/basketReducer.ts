@@ -2,8 +2,8 @@
 // its id (file, Side and range), so adding the same lines twice keeps the
 // first; a Stale Ref is one whose captured lines the Diff no longer holds
 // (ADR-0003), which the band marks rather than re-pointing it.
-import type { CodeRef, Diff, DiffLine } from "../types.ts";
-import { isWholeFileFresh } from "./wholeFile.ts";
+import type { CodeRef, Diff } from "../types.ts";
+import { isWholeFileFresh, sameLine } from "./wholeFile.ts";
 
 export type Basket = CodeRef[];
 
@@ -18,10 +18,6 @@ export function basketReducer(basket: Basket, action: BasketAction): Basket {
     case "clear":
       return [];
   }
-}
-
-function sameLine(a: DiffLine, b: DiffLine): boolean {
-  return a.type === b.type && a.content === b.content && a.oldNo === b.oldNo && a.newNo === b.newNo;
 }
 
 /** Whether the ref's lines still stand in the Diff as captured, numbers

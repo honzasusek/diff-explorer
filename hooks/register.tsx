@@ -16,9 +16,10 @@ import type { ReviewSummary } from '../core/prompt/reviewNote.ts'
 import { isGitCommit } from '../core/workspace/gitCommand.ts'
 import { commitsFor, exploreRequest, isInside, recentFor, recentReviews, remember } from '../core/workspace/recent.ts'
 import type { Remembered } from '../core/workspace/recent.ts'
-import { explainError } from '../core/workspace/errors.ts'
+import { explainError, messageOf } from '../core/workspace/errors.ts'
 import { describeTarget } from '../core/workspace/target.ts'
 import { createWorkspace } from '../core/workspace/workspace.ts'
+import type { Workspace } from '../core/workspace/workspace.ts'
 import { renderBand } from './band.tsx'
 import type { BandActions } from './band.tsx'
 import { runAdd, runRef, runRefs, runRevert } from './commands.ts'
@@ -27,7 +28,7 @@ import { plural, renderPane } from './pane.tsx'
 import { renderRichPane } from './paneRich.tsx'
 import type { PaneActions } from './pane.tsx'
 import { engineRunner, reportingRunner } from './runner.ts'
-import { PANE, diffCache, paneWindow } from './state.ts'
+import { PANE, cachedDiff, diffCache, paneWindow } from './state.ts'
 
 // Bump the tag when Review's fields change: a reload keeps what the previous
 // version stored, and a different tag reads as the initial value instead.
@@ -79,7 +80,7 @@ async function lastReview($: EngineInterface): Promise<Remembered | undefined> {
   try {
     return recentFor(recentReviews(await $.store.get(RECENT_KEY)), await $.session.cwd())
   } catch (err) {
-    $.ui.log(`diff-explorer: could not read the store: ${describeError(err)}`)
+    $.ui.log(`diff-explorer: could not read the store: ${messageOf(err)}`)
 
     return undefined
   }
@@ -90,7 +91,7 @@ async function rememberReview($: EngineInterface, current: Review, dir: string):
     const recent = recentReviews(await $.store.get(RECENT_KEY))
     await $.store.set(RECENT_KEY, remember(recent, dir, remembered(current)))
   } catch (err) {
-    $.ui.log(`diff-explorer: could not remember ${current.label}: ${describeError(err)}`)
+    $.ui.log(`diff-explorer: could not remember ${current.label}: ${messageOf(err)}`)
   }
 }
 
@@ -120,6 +121,12 @@ function toWorkspaceInfo(info: ReviewInfo): WorkspaceInfo {
   }
 }
 
+/** The Workspace of a review already open, resumed from what the state keeps
+ * of it, for a refresh, a revert or a whole file. */
+async function openedWorkspace($: EngineInterface, info: ReviewInfo): Promise<Workspace> {
+  return createWorkspace(engineRunner($), await $.session.cwd(), toWorkspaceInfo(info))
+}
+
 /** What the review note says of the review in the pane; null while none has
  * opened. A review whose refresh failed keeps its note: the pane still shows
  * it and its switch, so Claude is still told whether it may commit. */
@@ -137,10 +144,6 @@ function summaryOf(current: Review | null): ReviewSummary | null {
     files: current.files.map(f => ({ path: f.path, status: f.status })),
     commits: current.commits,
   }
-}
-
-function describeError(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }
 
 /** Opens or retitles the pane. The rows are for the inline seat above the
@@ -166,10 +169,7 @@ function reportFailure($: EngineInterface, what: string, err: unknown): string {
 
 /** The Diff of the open review, or null while none is open or loaded. */
 async function openDiff($: EngineInterface): Promise<Diff | null> {
-  const current = await read($, review)
-  const cached = diffCache.current
-
-  return current?.info !== null && current?.info !== undefined && cached?.key === current.info.key ? cached.diff : null
+  return cachedDiff((await read($, review))?.info?.key)
 }
 
 /** The review note this conversation still holds, or null when it holds none.
@@ -232,7 +232,7 @@ async function addCaptured($: EngineInterface, ref: CodeRef | undefined): Promis
 async function addWholeFile($: EngineInterface, file: DiffFile): Promise<void> {
   const info = (await read($, review))?.info ?? null
   if (info === null) return
-  const ws = createWorkspace(engineRunner($), await $.session.cwd(), toWorkspaceInfo(info))
+  const ws = await openedWorkspace($, info)
   const whole = await ws.wholeFile(file)
   if (whole === null) {
     $.ui.toast(`${file.path} is too large to add whole; adding its changed hunks`)
@@ -275,12 +275,12 @@ async function showRef($: EngineInterface, ref: CodeRef): Promise<void> {
 
     return
   }
-  const scrolled = await $.ui.scroll({ in: PANE, to: { key }, block: 'start' }).catch(err => ({ deny: describeError(err) }))
+  const scrolled = await $.ui.scroll({ in: PANE, to: { key }, block: 'start' }).catch(err => ({ deny: messageOf(err) }))
   if (scrolled.deny !== undefined) $.ui.log(`diff-explorer: could not scroll to ${key}: ${scrolled.deny}`)
 }
 
 function bandActions($: EngineInterface): BandActions {
-  const log = (what: string) => (err: unknown) => $.ui.log(`diff-explorer: ${what} failed: ${describeError(err)}`)
+  const log = (what: string) => (err: unknown) => $.ui.log(`diff-explorer: ${what} failed: ${messageOf(err)}`)
 
   return {
     show: ref => void showRef($, ref).catch(log('chip')),
@@ -290,7 +290,7 @@ function bandActions($: EngineInterface): BandActions {
 }
 
 function paneActions($: EngineInterface): PaneActions {
-  const log = (what: string) => (err: unknown) => $.ui.log(`diff-explorer: ${what} failed: ${describeError(err)}`)
+  const log = (what: string) => (err: unknown) => $.ui.log(`diff-explorer: ${what} failed: ${messageOf(err)}`)
 
   return {
     toggleFold: (id, at) => {
@@ -346,7 +346,7 @@ async function toggleView($: EngineInterface): Promise<void> {
   try {
     await $.store.set(VIEW_KEY, next)
   } catch (err) {
-    $.ui.log(`diff-explorer: could not remember the view: ${describeError(err)}`)
+    $.ui.log(`diff-explorer: could not remember the view: ${messageOf(err)}`)
   }
 }
 
@@ -405,7 +405,7 @@ async function refresh($: EngineInterface, config: Config): Promise<void> {
   const current = await read($, review)
   if (current === null || current.info === null) return
   try {
-    const ws = createWorkspace(engineRunner($), await $.session.cwd(), toWorkspaceInfo(current.info))
+    const ws = await openedWorkspace($, current.info)
     const diff = await ws.diff()
     // Most Bash calls change nothing: keep the anchor and skip the redraw.
     const cached = diffCache.current
@@ -584,7 +584,7 @@ export const register: Register = (on, options) => {
             ),
         revert: async path => {
           if (info === null) throw new Error('nothing is open')
-          await createWorkspace(engineRunner($), await $.session.cwd(), toWorkspaceInfo(info)).revert(path)
+          await (await openedWorkspace($, info)).revert(path)
           await refresh($, config)
         },
       }),
@@ -614,7 +614,7 @@ export const register: Register = (on, options) => {
       const current = await read($, review)
       if (current?.info !== null && current?.info !== undefined && result.deny === undefined) await refresh($, config)
     } catch (err) {
-      $.ui.log(`diff-explorer: refresh after Bash failed: ${describeError(err)}`)
+      $.ui.log(`diff-explorer: refresh after Bash failed: ${messageOf(err)}`)
     }
 
     return result
@@ -639,7 +639,7 @@ export const register: Register = (on, options) => {
         await refresh($, config)
       }
     } catch (err) {
-      $.ui.log(`diff-explorer: refresh after ${e.tool} failed: ${describeError(err)}`)
+      $.ui.log(`diff-explorer: refresh after ${e.tool} failed: ${messageOf(err)}`)
     }
 
     return result

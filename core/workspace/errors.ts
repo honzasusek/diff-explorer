@@ -40,6 +40,12 @@ export function hintFor(code: WorkspaceErrorCode): string | null {
   }
 }
 
+/** An error's own words: its message, or the thrown value as text when
+ * something other than an Error was thrown. */
+export function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 /** The words a toast or the transcript gives for an error: a Workspace
  * error's message and its hint, "not inside a git repository. Start Claude
  * Code inside the repository."; any other error's message alone. */
@@ -48,5 +54,5 @@ export function explainError(err: unknown): string {
     const hint = hintFor(err.code);
     return hint === null ? err.message : `${err.message}. ${hint}`;
   }
-  return err instanceof Error ? err.message : String(err);
+  return messageOf(err);
 }

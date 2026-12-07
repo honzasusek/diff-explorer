@@ -10,6 +10,14 @@ export const PANE = 'explore'
 // WorkspaceInfo key the Diff belongs to, so a stale Diff is never drawn.
 export const diffCache: { current: { key: string; diff: Diff } | null } = { current: null }
 
+/** The cached Diff when it belongs to the review whose key is `key`, else
+ * null: none is cached yet, or the one cached is another review's. */
+export function cachedDiff(key: string | undefined): Diff | null {
+  const cached = diffCache.current
+
+  return key !== undefined && cached?.key === key ? cached.diff : null
+}
+
 // The terminal pane scrolls its diff itself, under a head that stays put
 // (pane.tsx). Each terminal drawing leaves its row layout here, so a scroll
 // knows how far it may go and a chip can find a hunk's row. `windowRows` is
